@@ -1,0 +1,21 @@
+{
+  "farm_id": "farm-demo",
+  "gateway_id": "gw-1",
+  "max_parallel_zones": 1,
+  "valve_open_delay_s": 2,
+  "dht_type": "DHT11",
+  "zones": [
+    {"id": "zone-1", "name": "طماطم 1", "crop_code": "tomato", "area_m2": 1200, "flow_rate_lpm": 2.0, "max_runtime_min": 5, "sim_start_moisture": 55},
+    {"id": "zone-2", "name": "بطاطا", "crop_code": "potato", "area_m2": 800, "flow_rate_lpm": 2.0, "max_runtime_min": 5, "sim_start_moisture": 70}
+  ],
+  "devices": [
+    {"id": "qatra-sn-1", "type": "sensor_node", "zone_id": "zone-1", "trust_status": "approved", "soil_calib": {"dry_raw": 3200, "wet_raw": 1400}},
+    {"id": "qatra-sn-2", "type": "sensor_node", "zone_id": "zone-2", "trust_status": "approved", "soil_calib": {"dry_raw": 3200, "wet_raw": 1400}},
+    {"id": "qatra-pump-1", "type": "pump_controller", "trust_status": "approved"}
+  ],
+  "valves": [
+    {"zone_id": "zone-1", "driver": "gateway_gpio", "relay_channel": 1, "active_low": true},
+    {"zone_id": "zone-2", "driver": "gateway_gpio", "relay_channel": 2, "active_low": true}
+  ],
+  "pump": {"device_id": "qatra-pump-1", "flow_rate_lpm": 2.0, "max_runtime_min": 5}
+}

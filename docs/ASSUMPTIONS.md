@@ -15,3 +15,9 @@
 13. TOTP codes are accepted with ±1 step; replay of the same code inside the window is not blocked yet (hardening phase).
 14. Audit chain appends are serialised per process with an asyncio lock; with several workers, switch to a PG advisory lock (hardening phase).
 15. **Demo-scale hardware (owner decision):** everything 5 V where possible, one relay available now (more can be bought), pump not bought yet. The valves bought are 12 V NC, so they need a separate 12 V supply. Valve count/relay channels are configuration, and the simulator covers missing parts.
+16. **Phase 2 testing:** Mosquitto and PlatformIO are not installed on the dev machine, so the broker config, ACLs, firmware and Docker files are written but **not run/compiled**. The edge logic (ingest, interlocks, irrigation, pump protocol incl. failsafes) is tested end-to-end on an in-memory bus with simulated nodes; `MqttBus` (aiomqtt/TLS) and `GatewayGpioValveDriver` (tested with a fake `gpiod` module for libgpiod 1.x and 2.x) have not touched real hardware.
+17. **Edge farm config** comes from `edge/config/farm.json` until the cloud sync (Phase 3) supplies it. MQTT device id == username == client id == `devices.mqtt_client_id`.
+18. **Replay rule:** telemetry timestamps must advance (seq resets at reboot); pump commands use `ts` skew ≤ 60 s + a nonce ring buffer.
+19. **Pump on without a valve is refused; the last open valve cannot close while the pump runs** (forced close only after OFF is not acknowledged). The pump's physical button is a deliberate maintenance override (30 s) that bypasses the gateway rules.
+20. **BPI-M5 GPIO line offsets are not hard-coded**: they depend on the OS image, found with `gpioinfo` and supplied through `VALVE_GPIO_LINES`.
+21. Sensor "configurable publish interval from the gateway" (spec 6.2) is not implemented yet: interval is set over serial (`set interval`).

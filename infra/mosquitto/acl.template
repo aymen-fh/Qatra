@@ -1,0 +1,13 @@
+# Rendered by scripts/mqtt/render_acl.sh (fills in the farm id placeholder). Anything not listed is DENIED.
+
+# the edge gateway: full access inside its own farm
+user gateway
+topic readwrite qatra/@FARM_ID@/#
+
+# every field device (sensor nodes and the pump controller). %c is the client id, which equals the username
+pattern write qatra/@FARM_ID@/dev/%c/telemetry
+pattern write qatra/@FARM_ID@/dev/%c/status
+pattern write qatra/@FARM_ID@/dev/%c/log
+pattern read  qatra/@FARM_ID@/pump/%c/cmd
+pattern write qatra/@FARM_ID@/pump/%c/ack
+pattern read  qatra/@FARM_ID@/gw/heartbeat

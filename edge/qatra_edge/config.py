@@ -1,0 +1,56 @@
+"""Edge configuration. Secrets (MQTT password, API token) come from the environment only."""
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Timings:
+    """All in seconds. Defaults are the production values from the spec; tests shrink them."""
+    valve_open_delay_s: float = 2.0
+    valve_close_delay_s: float = 1.0   # after pump-off ack, before closing the valve
+    pump_ack_timeout_s: float = 5.0
+    pump_off_retries: int = 3
+    heartbeat_interval_s: float = 5.0
+    max_clock_skew_s: float = 60.0
+    stale_sensor_s: float = 600.0
+
+
+@dataclass
+class EdgeConfig:
+    farm_id: str
+    gateway_id: str = "gw-1"
+    db_path: str = "edge.db"
+    simulate_hardware: bool = True
+    max_parallel_zones: int = 1
+    dht_type: str = "DHT11"
+    timings: Timings = field(default_factory=Timings)
+    farm_file: dict = field(default_factory=dict)  # parsed farm json (zones, devices, valves, pump)
+    mqtt_host: str = "localhost"
+    mqtt_port: int = 8883
+    mqtt_username: str = ""
+    mqtt_password: str = ""
+    mqtt_ca_file: str = "pki/ca.crt"
+    gpio_chip: str = "/dev/gpiochip0"
+    gpio_lines: dict[int, int] = field(default_factory=dict)  # relay_channel -> gpio line offset on the chip
+    api_token: str = ""
+
+    @classmethod
+    def from_env(cls, farm_json: str | None = None) -> "EdgeConfig":
+        path = farm_json or os.getenv("EDGE_FARM_FILE", "config/farm.example.json")
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        gpio = json.loads(os.getenv("VALVE_GPIO_LINES", "{}"))
+        return cls(
+            farm_id=data["farm_id"], gateway_id=data.get("gateway_id", "gw-1"), db_path=os.getenv("EDGE_DB_PATH", "edge.db"),
+            simulate_hardware=os.getenv("SIMULATE_HARDWARE", "true").lower() == "true",
+            max_parallel_zones=int(data.get("max_parallel_zones", 1)), dht_type=os.getenv("DHT_TYPE", data.get("dht_type", "DHT11")),
+            timings=Timings(valve_open_delay_s=float(data.get("valve_open_delay_s", 2.0))), farm_file=data,
+            mqtt_host=os.getenv("MQTT_HOST", "localhost"), mqtt_port=int(os.getenv("MQTT_PORT", "8883")),
+            mqtt_username=os.getenv("MQTT_USERNAME", ""), mqtt_password=os.getenv("MQTT_PASSWORD", ""),
+            mqtt_ca_file=os.getenv("MQTT_CA_FILE", "pki/ca.crt"), gpio_chip=os.getenv("VALVE_GPIO_CHIP", "/dev/gpiochip0"),
+            gpio_lines={int(k): int(v) for k, v in gpio.items()}, api_token=os.getenv("EDGE_API_TOKEN", ""),
+        )
+
+    def topic(self, *parts: str) -> str:
+        return "/".join(("qatra", self.farm_id, *parts))

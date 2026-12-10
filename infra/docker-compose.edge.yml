@@ -1,0 +1,26 @@
+# For the Banana Pi (linux/arm64). NOT RUN YET. Prepare first: make pki, make acl FARM=<id>, scripts/mqtt/add_device.sh for each device.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports: ["8883:8883"]
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ../secrets/pki/ca.crt:/mosquitto/certs/ca.crt:ro
+      - ../secrets/pki/server.crt:/mosquitto/certs/server.crt:ro
+      - ../secrets/pki/server.key:/mosquitto/certs/server.key:ro
+      - mqtt-data:/mosquitto/data
+      - mqtt-log:/mosquitto/log
+    restart: unless-stopped
+  edge:
+    build: {context: .., dockerfile: edge/Dockerfile}
+    platform: linux/arm64
+    env_file: ../edge/.env              # MQTT_PASSWORD, EDGE_API_TOKEN, VALVE_GPIO_* (git-ignored)
+    environment: {SIMULATE_HARDWARE: "false", MQTT_HOST: mosquitto, MQTT_CA_FILE: /pki/ca.crt, EDGE_FARM_FILE: /app/config/farm.json, EDGE_DB_PATH: /data/edge.db}
+    devices: ["/dev/gpiochip0:/dev/gpiochip0"]
+    volumes: [../secrets/pki/ca.crt:/pki/ca.crt:ro, ../edge/config:/app/config:ro, edge-data:/data]
+    ports: ["127.0.0.1:8100:8100"]
+    depends_on: [mosquitto]
+    restart: unless-stopped
+volumes: {mqtt-data: {}, mqtt-log: {}, edge-data: {}}

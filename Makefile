@@ -12,3 +12,17 @@ run:
 	cd backend && .venv/bin/uvicorn app.main:app_factory --factory --reload --port 8000
 up-cloud:
 	docker compose -f infra/docker-compose.cloud.yml up -d --build
+
+.PHONY: edge-venv edge-test edge-sim pki acl firmware-ca
+edge-venv:
+	cd edge && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+edge-test:
+	cd edge && .venv/bin/python -m pytest -q
+edge-sim:
+	cd edge && SIMULATE_HARDWARE=true EDGE_API_TOKEN=$${EDGE_API_TOKEN:?set EDGE_API_TOKEN} .venv/bin/python -m qatra_edge
+pki:
+	scripts/pki/make_ca.sh "$${SAN:-DNS:localhost,IP:127.0.0.1}"
+acl:
+	scripts/mqtt/render_acl.sh $${FARM:?set FARM=<farm_id>}
+firmware-ca:
+	cp secrets/pki/ca.crt firmware/sensor-node/certs/ca.pem && cp secrets/pki/ca.crt firmware/pump-controller/certs/ca.pem
