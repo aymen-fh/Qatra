@@ -82,3 +82,13 @@ Lists answer `{total, items}` with `limit`/`offset`.
 | GET/PUT /security/settings | thresholds, durations, playbook toggles, allowlist |
 | GET/POST/PUT /security/pentest-reports | |
 | GET /edge/security/blocklist | gateway mTLS; scope edge\|both |
+
+## Phase 7 — Forensics (super_admin only)
+| Endpoint | Notes |
+|---|---|
+| GET /security/cases/{id}/evidence · POST /cases/{id}/evidence/collect | auto-collected on case creation; re-collect adds items |
+| GET /security/evidence/{id} | metadata; writes custody `viewed` |
+| POST /security/evidence/{id}/verify | recompute SHA-256 + GCM tag, custody `verified`, critical event on failure |
+| POST /security/evidence/{id}/download | body `{reason}` mandatory; decrypts; custody `decrypted` + `downloaded`; refused (409) if integrity fails |
+| GET /security/evidence/{id}/custody · GET /security/custody/verify-chain | |
+| POST /security/cases/{id}/report · GET /cases/{id}/reports · GET /security/reports/{id} · /reports/{id}/pdf | versioned, hash stored, PDF hash re-checked on download (audit-logged) |

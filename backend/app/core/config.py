@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     fcm_credentials_path: str = ""             # Firebase service-account JSON; empty = push is a mock that only logs
     email_backend: str = "console"  # console = mock: prints the message to the log
 
+    forensics_enc_key: str = ""                # base64 32 bytes (AES-256-GCM for evidence). Empty: read/create forensics_key_path (dev only)
+    forensics_key_id: str = "fk-1"
+    forensics_key_path: str = "secrets/forensics_key.b64"
+    evidence_dir: str = "evidence"             # encrypted evidence blobs and report PDFs (git-ignored)
+    report_font_path: str = ""                 # TTF with Arabic glyphs for PDF reports; empty = auto-detect
+
     seed_farmer_password: str = ""
     seed_admin_password: str = ""
     seed_super_admin_password: str = ""

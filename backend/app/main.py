@@ -7,11 +7,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, auth, edge, farms, security, security_core, ws
+from app.api import admin, auth, edge, farms, security, security_core, security_forensics, ws
 from app.core.config import Settings, get_settings
 from app.core.security import JWTManager, SecretBox
 from app.db.session import make_engine, make_session_factory
 from app.services import audit
+from app.forensics import applog
+from app.forensics.vault import Vault
 from app.ids.engine import SecurityEngine
 from app.services.hub import Hub
 
@@ -35,6 +37,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     sec = SecurityEngine(app)
     app.state.security = sec
+    app.state.vault = Vault(s)
+    applog.install()
     app.state.session_factory = make_session_factory(engine, info={"security": sec})
     app.state.jwt = JWTManager(s)
     app.state.box = SecretBox(s.mfa_enc_key)
@@ -94,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    ip=request.client.host if request.client else None, user_agent=request.headers.get("user-agent"))
         return response
 
-    for r in (auth.router, farms.router, admin.router, security.router, security_core.router, edge.router):
+    for r in (auth.router, farms.router, admin.router, security.router, security_core.router, security_forensics.router, edge.router):
         app.include_router(r, prefix="/api/v1")
 
     app.include_router(ws.router)  # /ws (not under /api/v1: one long-lived socket per client)

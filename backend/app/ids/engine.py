@@ -52,6 +52,7 @@ class SecurityEngine:
         self._recent: dict[tuple[str, str | None], tuple[float, uuid.UUID]] = {}
         self._tasks: set[asyncio.Task] = set()
         self._loaded = False
+        self._new_case: uuid.UUID | None = None
         self._lock = asyncio.Lock()               # detections are serialised: unique case numbers, no duplicate cases from racing tasks
         self.pending: list = []                   # coroutines queued by the synchronous inline check
         self.http: HttpModel | None = None
@@ -245,9 +246,12 @@ class SecurityEngine:
                                    model_id=uuid.UUID(model) if model else None, features=features, event_ids=[ev.id])
                 db.add(det)
                 await db.flush()
+                self._new_case = None
                 if self.cfg(f"playbook.{label}"):
                     await self._playbook(db, det, user_id=user_id, device_id=device_id, zone_id=zone_id)
                 await db.commit()
+                if self._new_case:  # spec 11.2: forensics runs when a case is created (after the playbook, so the actions are part of the evidence)
+                    await self.collect_evidence(self._new_case)
                 self._recent[key] = (now, det.id)
                 self.app.state.hub.publish("security", {"type": "detection", "id": str(det.id), "label": label, "severity": sev, "confidence": round(confidence, 3), "src_ip": ip, "case_id": str(det.case_id) if det.case_id else None})
                 return det.id
@@ -276,7 +280,7 @@ class SecurityEngine:
         await db.flush()
         return c, True
 
-    async def _playbook(self, db: AsyncSession, det: IdsDetection, *, user_id=None, device_id=None, zone_id=None) -> None:
+    async def _playbook(self, db: AsyncSession, det: IdsDetection, *, user_id=None, device_id=None, zone_id=None) -> SecurityCase:
         cfg, label, ip = self.cfg, det.label, det.src_ip
         title = f"{ATTACK_AR.get(label, label)}" + (f" من {ip}" if ip else "") + (f" على {det.target_ref}" if det.target_ref and det.target_kind != "endpoint" else "")
         case, new = await self._case_for(db, det, title)
@@ -319,6 +323,9 @@ class SecurityEngine:
             db.add(CaseTimeline(case_id=case.id, kind="action", description=f"{'تلقائي' if a.automatic else 'يدوي'}: {a.action} ({a.status}) {a.result or ''}", ref_table="response_actions", ref_id=str(a.id)))
         if new or (det.features or {}).get("escalated"):  # one notification per case (plus one when it escalates), not one per repeated detection
             await self._notify(db, case, det, user_id=user_id if label in ("brute_force",) else None, zone_id=zone_id if label == "sensor_tampering" else None)
+        if new:
+            self._new_case = case.id
+        return case
 
     async def _notify(self, db: AsyncSession, case: SecurityCase, det: IdsDetection, *, user_id=None, zone_id=None) -> None:
         if SEV_ORDER[det.severity] < SEV_ORDER[str(self.cfg("notify_min_severity"))] and not user_id and not zone_id:
@@ -347,6 +354,15 @@ class SecurityEngine:
                 await send_push(db, self.app.state.settings, uid, t, b, {"type": "security", "case_id": str(case.id)})
             except Exception:  # noqa: BLE001  push is best effort
                 pass
+
+    async def collect_evidence(self, case_id: uuid.UUID) -> None:
+        try:
+            async with self.session() as db:
+                case = await db.get(SecurityCase, case_id)
+                await self.app.state.vault.collect_case(db, case)
+                await db.commit()
+        except Exception as e:  # noqa: BLE001  evidence failure must never break detection/response
+            log.error("evidence collection failed for %s: %r", case_id, e)
 
     # ------------------------------------------------------------------ housekeeping
     async def expire(self) -> int:

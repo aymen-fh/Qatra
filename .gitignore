@@ -15,3 +15,5 @@ infra/mosquitto/acl
 *.srl
 ml/irrigation/models/*.joblib
 ml/.venv/
+evidence/
+backend/evidence/

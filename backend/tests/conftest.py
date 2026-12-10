@@ -25,7 +25,7 @@ def settings(tmp_path) -> Settings:
     (tmp_path / "priv.pem").write_bytes(k.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
     (tmp_path / "pub.pem").write_bytes(k.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo))
     return Settings(database_url="sqlite+aiosqlite:///:memory:", jwt_private_key_path=str(tmp_path / "priv.pem"),
-                    jwt_public_key_path=str(tmp_path / "pub.pem"), mfa_enc_key=base64.b64encode(os.urandom(32)).decode(),
+                    jwt_public_key_path=str(tmp_path / "pub.pem"), mfa_enc_key=base64.b64encode(os.urandom(32)).decode(), evidence_dir=str(tmp_path / "evidence"), forensics_key_path=str(tmp_path / "fkey.b64"),
                     seed_farmer_password=_pw(), seed_admin_password=_pw(), seed_super_admin_password=_pw())
 
 
