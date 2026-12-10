@@ -8,5 +8,6 @@ def make_engine(url: str) -> AsyncEngine:
     return create_async_engine(url, pool_pre_ping=True)
 
 
-def make_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-    return async_sessionmaker(engine, expire_on_commit=False)
+def make_session_factory(engine: AsyncEngine, info: dict | None = None) -> async_sessionmaker[AsyncSession]:
+    """`info` is copied onto every session (`db.info`): used to hand the SecurityEngine to log_event without a global."""
+    return async_sessionmaker(engine, expire_on_commit=False, info=info)

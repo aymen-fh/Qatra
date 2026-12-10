@@ -151,7 +151,8 @@ async def test_revoked_gateway_is_refused_and_logged(app, gw, tmp_path):
     agent, _, _ = make_agent(app, gw, tmp_path)
     assert (await agent.client.get("/edge/sync/pull")).status_code == 403
     async with app.state.session_factory() as s:
-        assert (await s.execute(select(SecurityEvent.event_type))).scalars().all() == ["revoked_gateway_attempt"]
+        types = (await s.execute(select(SecurityEvent.event_type))).scalars().all()
+        assert "revoked_gateway_attempt" in types and "ids_unauthorized_access" in types  # the rule engine raised a detection too
 
 
 async def _register_model(app, tmp_path, payload=b"model-bytes"):

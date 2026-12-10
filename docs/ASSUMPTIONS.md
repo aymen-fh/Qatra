@@ -44,4 +44,10 @@
 42. **AI model page:** retrain only queues a `training_jobs` row (training runs outside the API with `make train-irrigation`); activation requires a model with file + SHA-256. The page prints that the registered model is trained on simulated data. Edge-vs-cloud benchmark chart stays empty until Phase 9 records benchmarks.
 43. **Farm map** is an offline SVG scatter of farm coordinates (no tile server on a farm network), not a real map.
 44. **Water report baseline** is the same fixed-schedule baseline as the farmer app (#34) summed per zone; shows "—" when there are no predictions. PDF export is not implemented (CSV only).
-
+45. **IDS is trained on synthetic data only.** The public datasets (CICIDS2017, Edge-IIoTset, ToN-IoT) are not in the repo; `app/ids/labels.py` has the label mapping and CSV loader so they can be dropped in. Flow F1 (~0.997) is on easy synthetic data and must not be quoted as real-world accuracy. HTTP model on held-out payload families: F1-macro 0.85 (1.0 on seen families) vs keyword baseline 0.81.
+46. **Inference is pure Python** (JSON-exported logistic regression and random forest): no numpy/sklearn on the API server. Model files are SHA-256 verified on load; a mismatch is refused and logged as a critical event.
+47. **Analysis is out of band.** Only blocked-IP and rate-limit checks run inline; ML and rules run after the response, so the request that triggers a block is itself served. The rate limiter and block cache are in-process (Redis when running multiple workers).
+48. **Guard rails:** loopback and allowlisted IPs are never blocked automatically or manually; the last active super_admin is never locked. Blocks expire (`expire()` reaper) and every automatic action is reversible; marking a case false-positive reverts its automatic actions.
+49. **Edge firewall:** `/edge/security/blocklist` exposes blocks with scope edge|both; applying them with nftables on the gateway is deferred to Phase 9.
+50. **Evidence collection** at detection time is a Phase 7 hook (not implemented). The security dashboard UI is Phase 8; WebSocket channel `security` already publishes detections.
+51. **Sensor tampering** uses the sensor's `min_valid/max_valid` (or physical defaults) and per-kind jump limits inside a time window; readings are kept but marked `suspect`, the zone switches to manual (safe mode) and the farmer is alerted.

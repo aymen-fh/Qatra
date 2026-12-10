@@ -68,3 +68,17 @@ Lists answer `{total, items}` with `limit`/`offset`.
 | GET /reports/water-usage?from&to&farm_id&format=json\|csv | |
 | POST /notifications/broadcast | all farmers or one farm's owner |
 
+## Phase 6 — Security core (`/security/*`, super_admin only)
+| Endpoint | Notes |
+|---|---|
+| GET /security/overview | open cases, detections by label/severity, top IPs, blocks, MTTD/MTTR |
+| GET /security/events · /detections · /detections/{id} | filters; POST /detections/{id}/false-positive, /open-case |
+| GET /security/cases · /cases/{id} · /timeline · /actions | PATCH status (validated workflow), assign; POST /notes, /actions (needs `confirm`) |
+| POST /security/actions/{id}/revert | reverts block / lock / safe mode |
+| GET/POST/DELETE /security/blocked-ips | loopback/allowlist refused |
+| GET /security/sessions · DELETE /sessions/{id} | |
+| GET /security/devices · POST /devices/{id}/approve\|quarantine\|revoke\|credentials | secret shown once, Argon2id-hashed |
+| GET /security/models/ids · POST activate · POST retrain | hash-verified models |
+| GET/PUT /security/settings | thresholds, durations, playbook toggles, allowlist |
+| GET/POST/PUT /security/pentest-reports | |
+| GET /edge/security/blocklist | gateway mTLS; scope edge\|both |

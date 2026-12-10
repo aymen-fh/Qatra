@@ -17,7 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
-from app.models import (Alert, Crop, Device, EdgeGateway, EdgeSyncReceipt, Farm, IrrigationCommand, IrrigationEvent, MLModel, Notification, Prediction,
+from app.models import (Alert, BlockedIP, Crop, Device, EdgeGateway, EdgeSyncReceipt, Farm, IrrigationCommand, IrrigationEvent, MLModel, Notification, Prediction,
                         Pump, Sensor, SecurityEvent, SensorReading, Valve, Zone)
 from app.db.base import utcnow
 from app.services.events import log_event
@@ -48,6 +48,14 @@ async def get_gateway(request: Request, db: AsyncSession = Depends(get_db)) -> E
     return gw
 
 
+def _valid_ip(v) -> str | None:
+    import ipaddress
+    try:
+        return str(ipaddress.ip_address(str(v))) if v else None
+    except ValueError:
+        return None
+
+
 def _dt(ts) -> datetime | None:
     return datetime.fromtimestamp(float(ts), timezone.utc) if ts is not None else None
 
@@ -71,8 +79,12 @@ class PushIn(BaseModel):
 class Applier:
     """Applies one edge item. Every zone/sensor reference is checked against the gateway's own farm (a compromised gateway cannot touch other farms)."""
 
-    def __init__(self, db: AsyncSession, gw: EdgeGateway):
-        self.db, self.gw = db, gw
+    def __init__(self, db: AsyncSession, gw: EdgeGateway, app=None):
+        self.db, self.gw, self.app = db, gw, app
+        self._last: dict = {}
+        self.anomalies: dict[uuid.UUID, tuple[Sensor, float, str]] = {}   # one sensor_tampering detection per sensor per batch
+        self.flows: list[dict] = []
+        self.sec_events: list[dict] = []
         self._zones: dict[str, Zone | None] = {}
         self._sensors: dict[tuple[str, str], Sensor | None] = {}
         self._owner: uuid.UUID | None = None
@@ -101,6 +113,32 @@ class Applier:
             raise ValueError("unknown_sensor")
         return self._sensors[(dev_id, kind)]
 
+    DEFAULT_RANGE = {"soil_moisture": (0.0, 100.0), "air_temperature": (-20.0, 70.0), "air_humidity": (0.0, 100.0), "flow": (0.0, 60.0)}
+    JUMP = {"soil_moisture": "sensor_jump_soil", "air_temperature": "sensor_jump_temp", "air_humidity": "sensor_jump_humidity"}
+
+    async def check_reading(self, s: Sensor, value: float, ts: datetime) -> str | None:
+        """Physical plausibility (spec 5.2 rule): outside the sensor's valid range, or an impossible jump inside the time window."""
+        lo, hi = (s.min_valid if s.min_valid is not None else self.DEFAULT_RANGE[s.kind][0]), (s.max_valid if s.max_valid is not None else self.DEFAULT_RANGE[s.kind][1])
+        if not (lo <= value <= hi):
+            return "out_of_range"
+        key = self.JUMP.get(s.kind)
+        if key is None:
+            return None
+        if s.id not in self._last:
+            row = (await self.db.execute(select(SensorReading.value, SensorReading.recorded_at).where(SensorReading.sensor_id == s.id).order_by(SensorReading.recorded_at.desc()).limit(1))).first()
+            self._last[s.id] = (row.value, row.recorded_at) if row else None
+        last = self._last[s.id]
+        sec = getattr(self.app, "security", None)
+        limit, window = (float(sec.cfg(key)), float(sec.cfg("sensor_jump_window_s"))) if sec else (30.0, 120.0)
+        reason = None
+        if last is not None:
+            lts = last[1] if last[1].tzinfo else last[1].replace(tzinfo=timezone.utc)
+            dt = (ts - lts).total_seconds()
+            if 0 <= dt <= window and abs(value - last[0]) > limit:
+                reason = "impossible_jump"
+        self._last[s.id] = (value, ts)
+        return reason
+
     async def owner_id(self) -> uuid.UUID:
         if self._owner is None:
             self._owner = (await self.db.get(Farm, self.gw.farm_id)).owner_id
@@ -110,8 +148,13 @@ class Applier:
         p = it.payload
         if it.tbl == "sensor_readings":
             s = await self.sensor(p["sensor_id"])
+            quality = p.get("quality", "ok") if p.get("quality") in ("ok", "suspect", "invalid") else "suspect"
+            anomaly = await self.check_reading(s, float(p["value"]), _dt(p["recorded_at"]))
+            if anomaly:  # tampering suspected: keep the row for forensics but mark it so the AI never trusts it
+                quality = "suspect" if quality == "ok" else quality
+                self.anomalies.setdefault(s.id, (s, float(p["value"]), anomaly))
             self.db.add(SensorReading(id=_id64(it.row_id), recorded_at=_dt(p["recorded_at"]), sensor_id=s.id, zone_id=s.zone_id, value=float(p["value"]),
-                                      raw_value=p.get("raw_value"), quality=p.get("quality", "ok") if p.get("quality") in ("ok", "suspect", "invalid") else "suspect", gateway_id=self.gw.id))
+                                      raw_value=p.get("raw_value"), quality=quality, gateway_id=self.gw.id))
             if s.zone_id is not None:
                 self.live.append((f"zone:{s.zone_id}", {"type": "reading", "zone_id": str(s.zone_id), "kind": s.kind, "value": float(p["value"]), "t": _dt(p["recorded_at"]).isoformat()}))
         elif it.tbl == "predictions":
@@ -142,8 +185,13 @@ class Applier:
             self.db.add(Alert(id=uuid.UUID(it.row_id), farm_id=self.gw.farm_id, zone_id=zid, kind=p["kind"], severity=p["severity"], message_ar=p["message_ar"], message_en=p.get("message_en")))
             self.live.append((f"farm:{self.gw.farm_id}", {"type": "alert", "zone_id": str(zid) if zid else None, "kind": p["kind"], "severity": p["severity"], "message_ar": p["message_ar"]}))
         elif it.tbl == "security_events":
+            if p.get("event_type") == "flow":  # network-flow record from the gateway: scored by the flow model, not stored one by one (volume)
+                self.flows.append(p)
+                return
             sev = p.get("severity") if p.get("severity") in ("info", "low", "medium", "high", "critical") else "medium"
-            self.db.add(SecurityEvent(source="gateway", event_type=str(p.get("event_type", "unknown"))[:80], severity=sev, gateway_id=self.gw.id, raw=p))
+            ip = _valid_ip(p.get("src_ip"))
+            self.db.add(SecurityEvent(source="gateway", event_type=str(p.get("event_type", "unknown"))[:80], severity=sev, gateway_id=self.gw.id, src_ip=ip, raw=p))
+            self.sec_events.append({**p, "src_ip": ip})
         elif it.tbl == "notifications":
             z = await self.zone(p["zone_id"]) if p.get("zone_id") else None
             self.db.add(Notification(id=uuid.UUID(it.row_id), user_id=await self.owner_id(), title_ar=p["title_ar"], body_ar=p["body_ar"], title_en=p.get("title_en"),
@@ -155,7 +203,7 @@ class Applier:
 
 
 async def apply_items(db: AsyncSession, gw: EdgeGateway, items: list[Item], request: Request | None = None) -> dict:
-    ap, accepted, dups, rejected = Applier(db, gw), [], 0, []
+    ap, accepted, dups, rejected = Applier(db, gw, request.app.state if request is not None else None), [], 0, []
     for it in items:
         # upserts (irrigation_events) are idempotent by id and the same row_id is legitimately sent again with newer state: no receipt for them
         if it.op != "upsert" and (await db.get(EdgeSyncReceipt, (gw.id, it.tbl, it.row_id))) is not None:
@@ -172,6 +220,15 @@ async def apply_items(db: AsyncSession, gw: EdgeGateway, items: list[Item], requ
         except (ValueError, KeyError, TypeError, SQLAlchemyError) as e:
             rejected.append({"tbl": it.tbl, "row_id": it.row_id, "error": type(e).__name__ if isinstance(e, SQLAlchemyError) else str(e)[:100]})
     await db.commit()
+    sec = getattr(request.app.state, "security", None) if request is not None else None
+    if sec is not None:  # rule engine / flow model run in the background
+        for s_, value, reason in ap.anomalies.values():
+            zone = await db.get(Zone, s_.zone_id) if s_.zone_id else None
+            await sec.run(sec.on_sensor_anomaly(zone_id=s_.zone_id, device_id=s_.device_id, kind=s_.kind, value=value, reason=reason, zone_name=zone.name if zone else None))
+        for ev in ap.sec_events:
+            await sec.run(sec.on_event(event_type=str(ev.get("event_type", "unknown")), ip=ev.get("src_ip"), raw=ev, source="gateway"))
+        for fl in ap.flows:
+            await sec.run(sec.on_flow(fl, _valid_ip(fl.get("src_ip")), gw.id))
     hub = getattr(request.app.state, "hub", None) if request is not None else None
     if hub is not None:
         for channel, msg in ap.live:
@@ -194,9 +251,17 @@ class SecEvents(BaseModel):
 
 
 @router.post("/security/events")
-async def security_events(body: SecEvents, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+async def security_events(body: SecEvents, request: Request, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
     items = [Item(tbl="security_events", row_id=str(e.get("row_id") or uuid.uuid4().hex)[:64], payload=e) for e in body.events]
-    return await apply_items(db, gw, items)
+    return await apply_items(db, gw, items, request)
+
+
+@router.get("/security/blocklist")
+async def blocklist(gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    """Active IP blocks the gateway firewall (nftables) should enforce. Applying them on the gateway is a hardening-phase task."""
+    now = utcnow()
+    rows = (await db.execute(select(BlockedIP).where(BlockedIP.scope.in_(("edge", "both"))))).scalars()
+    return {"ips": [{"ip": str(b.ip), "expires_at": b.expires_at} for b in rows if b.expires_at is None or b.expires_at > now]}
 
 
 async def build_snapshot(db: AsyncSession, gw: EdgeGateway) -> dict:

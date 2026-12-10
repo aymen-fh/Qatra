@@ -17,19 +17,6 @@ from app.services.auth import AuthService
 router = APIRouter(prefix="/security", tags=["security"], dependencies=[Depends(require_role("super_admin"))])
 
 
-@router.get("/overview")
-async def overview(db: AsyncSession = Depends(get_db)):
-    since = utcnow() - timedelta(hours=24)
-    by_role = dict((await db.execute(select(User.role, func.count()).where(User.deleted_at.is_(None)).group_by(User.role))).all())
-    return {
-        "users_by_role": by_role,
-        "active_sessions": (await db.execute(select(func.count()).select_from(Session).where(Session.revoked_at.is_(None), Session.expires_at > utcnow()))).scalar_one(),
-        "failed_logins_24h": (await db.execute(select(func.count()).select_from(LoginAttempt).where(LoginAttempt.success.is_(False), LoginAttempt.created_at >= since))).scalar_one(),
-        "security_events_24h": (await db.execute(select(func.count()).select_from(SecurityEvent).where(SecurityEvent.created_at >= since))).scalar_one(),
-        "open_cases": 0,  # security cases arrive in Phase 6
-    }
-
-
 @router.get("/audit-logs")
 async def audit_logs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(AuditLog).order_by(AuditLog.id.desc()).limit(limit).offset(offset))).scalars()

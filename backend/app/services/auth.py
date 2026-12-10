@@ -42,7 +42,7 @@ class AuthService:
             await self.db.commit()
         await self._attempt(email, user, False, reason)
         await log_event(self.db, source="auth", event_type="login_failed", severity="low", ip=self.ip,
-                        user_id=user.id if user else None, raw={"reason": reason})
+                        user_id=user.id if user else None, raw={"reason": reason, "email": email.lower()[:320]})
         raise GENERIC
 
     async def _new_session(self, user: User, family: uuid.UUID | None = None) -> tuple[Session, str]:

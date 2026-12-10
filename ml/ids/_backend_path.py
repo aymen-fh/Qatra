@@ -1,0 +1,7 @@
+"""Makes the backend's pure-Python `app.ids` package importable from ml/ (training and serving share one feature extractor)."""
+import sys
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[2] / "backend"
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))

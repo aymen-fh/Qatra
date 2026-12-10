@@ -1,4 +1,5 @@
 import re
+import time
 import uuid
 from contextlib import asynccontextmanager
 
@@ -6,11 +7,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, auth, edge, farms, security, ws
+from app.api import admin, auth, edge, farms, security, security_core, ws
 from app.core.config import Settings, get_settings
 from app.core.security import JWTManager, SecretBox
 from app.db.session import make_engine, make_session_factory
 from app.services import audit
+from app.ids.engine import SecurityEngine
 from app.services.hub import Hub
 
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -31,7 +33,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                   docs_url="/docs" if s.env != "prod" else None, redoc_url=None, openapi_url="/openapi.json" if s.env != "prod" else None)
     app.state.settings = s
     app.state.engine = engine
-    app.state.session_factory = make_session_factory(engine)
+    sec = SecurityEngine(app)
+    app.state.security = sec
+    app.state.session_factory = make_session_factory(engine, info={"security": sec})
     app.state.jwt = JWTManager(s)
     app.state.box = SecretBox(s.mfa_enc_key)
     app.state.hub = Hub()
@@ -44,14 +48,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cl = request.headers.get("content-length")
         if cl and cl.isdigit() and int(cl) > s.max_body_bytes:
             return JSONResponse({"detail": "payload_too_large"}, status_code=413)
+        path = request.url.path
+        ip = request.client.host if request.client else None
+        sec: SecurityEngine = app.state.security
+        await sec.ensure_loaded()
+        if path.startswith(("/api", "/ws")):
+            rejected = sec.inline_check(ip, path)  # blocked IP / rate limit: cheap, in-memory
+            if sec.pending:
+                await sec.flush_pending()
+            if rejected:
+                return JSONResponse({"detail": rejected[1]}, status_code=rejected[0], headers={"Retry-After": "10"})
+        t0 = time.perf_counter()
+        body_text = None
+        ctype = request.headers.get("content-type", "")
+        if request.method in WRITE and ("json" in ctype or "text" in ctype or "form" in ctype):
+            body_text = (await request.body())[:2000].decode("utf-8", "replace")  # Starlette replays the cached body to the endpoint
         response = await call_next(request)
+        if path.startswith("/api"):
+            claims = app.state.jwt.decode_unverified_claims(request.headers.get("authorization", "")[7:]) if request.headers.get("authorization", "").startswith("Bearer ") else None
+            uid = None
+            try:
+                uid = uuid.UUID(claims["sub"]) if claims else None
+            except (KeyError, ValueError):
+                pass
+            await sec.run(sec.on_request(ip=ip, user_id=uid, method=request.method, path=path, query=request.url.query or None, status=response.status_code,
+                                     latency_ms=round((time.perf_counter() - t0) * 1000, 2), req_bytes=int(request.headers.get("content-length") or 0) or None,
+                                     res_bytes=int(response.headers.get("content-length") or 0) or None, user_agent=request.headers.get("user-agent"),
+                                     request_id=request.headers.get("x-request-id"), body=body_text))
         response.headers.update({
             "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
             "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
             "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" if request.url.path.startswith("/api") else "default-src 'self'",
             "Cache-Control": "no-store",
         })
-        path = request.url.path
         if request.method in WRITE and path.startswith(AUDITED_PREFIXES):
             token = request.headers.get("authorization", "")[7:]
             claims = app.state.jwt.decode_unverified_claims(token) if token else None
@@ -65,7 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    ip=request.client.host if request.client else None, user_agent=request.headers.get("user-agent"))
         return response
 
-    for r in (auth.router, farms.router, admin.router, security.router, edge.router):
+    for r in (auth.router, farms.router, admin.router, security.router, security_core.router, edge.router):
         app.include_router(r, prefix="/api/v1")
 
     app.include_router(ws.router)  # /ws (not under /api/v1: one long-lived socket per client)
