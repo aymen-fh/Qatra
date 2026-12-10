@@ -2,7 +2,11 @@ pydantic>=2
 fastapi>=0.115
 uvicorn[standard]>=0.30
 aiomqtt>=2.0
+httpx>=0.27
+# AI forecast (optional: without them the gateway runs on the FAO rule-based forecast)
+numpy>=1.26
+scikit-learn>=1.4
+joblib>=1.3
 # arm64 gateway only (libgpiod bindings: apt install python3-libgpiod, v1.6 on Debian 12, v2.x on Debian 13)
 pytest>=8
 pytest-asyncio>=0.24
-httpx>=0.27

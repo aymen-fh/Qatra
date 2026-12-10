@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, auth, farms, security
+from app.api import admin, auth, edge, farms, security
 from app.core.config import Settings, get_settings
 from app.core.security import JWTManager, SecretBox
 from app.db.session import make_engine, make_session_factory
@@ -63,7 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    ip=request.client.host if request.client else None, user_agent=request.headers.get("user-agent"))
         return response
 
-    for r in (auth.router, farms.router, admin.router, security.router):
+    for r in (auth.router, farms.router, admin.router, security.router, edge.router):
         app.include_router(r, prefix="/api/v1")
 
     @app.get("/healthz", include_in_schema=False)

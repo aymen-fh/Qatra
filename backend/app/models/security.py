@@ -256,3 +256,13 @@ def _append_only(table: str) -> None:
 
 _append_only("audit_logs")
 _append_only("chain_of_custody")
+
+
+class EdgeSyncReceipt(Base):
+    """One row per edge outbox item already applied: makes /edge/sync/push idempotent (retries and duplicates are harmless)."""
+
+    __tablename__ = "edge_sync_receipts"
+    gateway_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("edge_gateways.id"), primary_key=True)
+    tbl: Mapped[str] = mapped_column(String(40), primary_key=True)
+    row_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    received_at: Mapped[datetime] = created_col()

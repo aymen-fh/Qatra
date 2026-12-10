@@ -1,0 +1,251 @@
+"""Edge gateway API (spec section 8, "Edge (mTLS, gateway identity)").
+Identity: nginx terminates mutual TLS against the private CA and forwards the verified client certificate subject
+(`X-Client-Verify: SUCCESS`, `X-Client-DN: CN=<gateway uuid>,...`) plus a shared secret header. The backend must only be reachable
+through that proxy; the shared secret protects against direct access to the backend port."""
+import hashlib
+import hmac
+import re
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_db
+from app.models import (Alert, Crop, Device, EdgeGateway, EdgeSyncReceipt, Farm, IrrigationEvent, MLModel, Notification, Prediction,
+                        Pump, Sensor, SecurityEvent, SensorReading, Valve, Zone)
+from app.services.events import log_event
+
+router = APIRouter(prefix="/edge", tags=["edge"])
+MAX_ITEMS = 500
+
+
+async def get_gateway(request: Request, db: AsyncSession = Depends(get_db)) -> EdgeGateway:
+    s = request.app.state.settings
+    if not s.edge_proxy_secret:
+        raise HTTPException(503, "edge_api_disabled")
+    if not hmac.compare_digest(request.headers.get("x-proxy-secret", ""), s.edge_proxy_secret):
+        raise HTTPException(401, "invalid_proxy_secret")
+    if request.headers.get("x-client-verify") != "SUCCESS":
+        raise HTTPException(401, "client_certificate_required")
+    m = re.search(r"CN=([0-9a-fA-F-]{36})", request.headers.get("x-client-dn", ""))
+    gw = await db.get(EdgeGateway, uuid.UUID(m.group(1))) if m else None
+    if gw is None:
+        raise HTTPException(401, "unknown_gateway")
+    if gw.status == "revoked":
+        await log_event(db, source="gateway", event_type="revoked_gateway_attempt", severity="high", ip=request.client.host if request.client else None, raw={"gateway_id": str(gw.id)})
+        raise HTTPException(403, "gateway_revoked")
+    gw.last_seen_at = datetime.now(timezone.utc)
+    gw.status = "online"
+    await db.commit()
+    return gw
+
+
+def _dt(ts) -> datetime | None:
+    return datetime.fromtimestamp(float(ts), timezone.utc) if ts is not None else None
+
+
+def _id64(row_id: str) -> int:
+    return int.from_bytes(hashlib.sha256(row_id.encode()).digest()[:8], "big") & 0x7FFFFFFFFFFFFFFF
+
+
+class Item(BaseModel):
+    tbl: str = Field(max_length=40)
+    row_id: str = Field(max_length=64)
+    op: str = "insert"
+    payload: dict
+    created_at: float | None = None
+
+
+class PushIn(BaseModel):
+    items: list[Item] = Field(max_length=MAX_ITEMS)
+
+
+class Applier:
+    """Applies one edge item. Every zone/sensor reference is checked against the gateway's own farm (a compromised gateway cannot touch other farms)."""
+
+    def __init__(self, db: AsyncSession, gw: EdgeGateway):
+        self.db, self.gw = db, gw
+        self._zones: dict[str, Zone | None] = {}
+        self._sensors: dict[tuple[str, str], Sensor | None] = {}
+        self._owner: uuid.UUID | None = None
+
+    async def zone(self, zone_id) -> Zone:
+        key = str(zone_id)
+        if key not in self._zones:
+            try:
+                z = await self.db.get(Zone, uuid.UUID(key))
+            except ValueError:
+                z = None
+            self._zones[key] = z if z is not None and z.farm_id == self.gw.farm_id else None
+        if self._zones[key] is None:
+            raise ValueError("zone_not_in_farm")
+        return self._zones[key]
+
+    async def sensor(self, edge_sensor_id: str) -> Sensor:
+        dev_id, _, kind = edge_sensor_id.partition(":")
+        if (dev_id, kind) not in self._sensors:
+            row = (await self.db.execute(select(Sensor).join(Device, Device.id == Sensor.device_id).where(
+                Device.mqtt_client_id == dev_id, Device.farm_id == self.gw.farm_id, Sensor.kind == kind))).scalar_one_or_none()
+            self._sensors[(dev_id, kind)] = row
+        if self._sensors[(dev_id, kind)] is None:
+            raise ValueError("unknown_sensor")
+        return self._sensors[(dev_id, kind)]
+
+    async def owner_id(self) -> uuid.UUID:
+        if self._owner is None:
+            self._owner = (await self.db.get(Farm, self.gw.farm_id)).owner_id
+        return self._owner
+
+    async def apply(self, it: Item) -> None:
+        p = it.payload
+        if it.tbl == "sensor_readings":
+            s = await self.sensor(p["sensor_id"])
+            self.db.add(SensorReading(id=_id64(it.row_id), recorded_at=_dt(p["recorded_at"]), sensor_id=s.id, zone_id=s.zone_id, value=float(p["value"]),
+                                      raw_value=p.get("raw_value"), quality=p.get("quality", "ok") if p.get("quality") in ("ok", "suspect", "invalid") else "suspect", gateway_id=self.gw.id))
+        elif it.tbl == "predictions":
+            z = await self.zone(p["zone_id"])
+            cols = ("theta_now", "theta_1h", "theta_3h", "theta_6h", "theta_12h", "theta_crit", "hours_to_threshold", "water_need_pct", "et0_mm", "kc", "etc_mm", "confidence")
+            self.db.add(Prediction(id=uuid.UUID(it.row_id), zone_id=z.id, decision=p["decision"], used_fallback=bool(p.get("used_fallback")), recommended_start_at=_dt(p.get("recommended_start_at")),
+                                   recommended_volume_l=p.get("recommended_volume_l"), recommended_duration_min=p.get("recommended_duration_min"),
+                                   features={"features": p.get("features"), "model_version": p.get("model_version"), "fallback_reason": p.get("fallback_reason"),
+                                             "weather_fallback": p.get("weather_fallback"), "kc_assumed": p.get("kc_assumed")}, **{c: p.get(c) for c in cols}))
+        elif it.tbl == "irrigation_events":
+            z = await self.zone(p["zone_id"])
+            ev = await self.db.get(IrrigationEvent, uuid.UUID(it.row_id))
+            vals = dict(zone_id=z.id, trigger=p["trigger"], planned_start=_dt(p.get("planned_start")), started_at=_dt(p.get("started_at")), ended_at=_dt(p.get("ended_at")),
+                        planned_volume_l=p.get("planned_volume_l"), actual_volume_l=p.get("actual_volume_l"), duration_s=int(p["duration_s"]) if p.get("duration_s") is not None else None,
+                        moisture_before=p.get("moisture_before"), moisture_after=p.get("moisture_after"), status=p["status"], abort_reason=p.get("abort_reason"))
+            if ev is None:
+                self.db.add(IrrigationEvent(id=uuid.UUID(it.row_id), **vals))
+            else:
+                for k, v in vals.items():
+                    setattr(ev, k, v)
+        elif it.tbl == "alerts":
+            zid = (await self.zone(p["zone_id"])).id if p.get("zone_id") else None
+            self.db.add(Alert(id=uuid.UUID(it.row_id), farm_id=self.gw.farm_id, zone_id=zid, kind=p["kind"], severity=p["severity"], message_ar=p["message_ar"], message_en=p.get("message_en")))
+        elif it.tbl == "security_events":
+            sev = p.get("severity") if p.get("severity") in ("info", "low", "medium", "high", "critical") else "medium"
+            self.db.add(SecurityEvent(source="gateway", event_type=str(p.get("event_type", "unknown"))[:80], severity=sev, gateway_id=self.gw.id, raw=p))
+        elif it.tbl == "notifications":
+            z = await self.zone(p["zone_id"]) if p.get("zone_id") else None
+            self.db.add(Notification(id=uuid.UUID(it.row_id), user_id=await self.owner_id(), title_ar=p["title_ar"], body_ar=p["body_ar"], title_en=p.get("title_en"),
+                                     body_en=p.get("body_en"), data={"zone_id": str(z.id) if z else None, "kind": p.get("kind")}, channel="in_app"))
+        else:
+            raise ValueError("unknown_table")
+
+
+async def apply_items(db: AsyncSession, gw: EdgeGateway, items: list[Item]) -> dict:
+    ap, accepted, dups, rejected = Applier(db, gw), [], 0, []
+    for it in items:
+        # upserts (irrigation_events) are idempotent by id and the same row_id is legitimately sent again with newer state: no receipt for them
+        if it.op != "upsert" and (await db.get(EdgeSyncReceipt, (gw.id, it.tbl, it.row_id))) is not None:
+            dups += 1
+            accepted.append(it.row_id)
+            continue
+        try:
+            async with db.begin_nested():
+                await ap.apply(it)
+                if it.op != "upsert":
+                    db.add(EdgeSyncReceipt(gateway_id=gw.id, tbl=it.tbl, row_id=it.row_id))
+                await db.flush()
+            accepted.append(it.row_id)
+        except (ValueError, KeyError, TypeError, SQLAlchemyError) as e:
+            rejected.append({"tbl": it.tbl, "row_id": it.row_id, "error": type(e).__name__ if isinstance(e, SQLAlchemyError) else str(e)[:100]})
+    await db.commit()
+    return {"accepted": accepted, "duplicates": dups, "rejected": rejected}
+
+
+@router.post("/sync/push")
+async def push(body: PushIn, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    return await apply_items(db, gw, body.items)
+
+
+class SecEvents(BaseModel):
+    events: list[dict] = Field(max_length=MAX_ITEMS)
+
+
+@router.post("/security/events")
+async def security_events(body: SecEvents, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    items = [Item(tbl="security_events", row_id=str(e.get("row_id") or uuid.uuid4().hex)[:64], payload=e) for e in body.events]
+    return await apply_items(db, gw, items)
+
+
+async def build_snapshot(db: AsyncSession, gw: EdgeGateway) -> dict:
+    farm = await db.get(Farm, gw.farm_id)
+    crops = {c.id: c for c in (await db.execute(select(Crop).where(Crop.is_active.is_(True)))).scalars()}
+    zones = (await db.execute(select(Zone).where(Zone.farm_id == farm.id, Zone.deleted_at.is_(None)).order_by(Zone.id))).scalars().all()
+    devices = (await db.execute(select(Device).where(Device.farm_id == farm.id).order_by(Device.mqtt_client_id))).scalars().all()
+    soil = {s.device_id: s for s in (await db.execute(select(Sensor).where(Sensor.kind == "soil_moisture"))).scalars()}
+    valves = (await db.execute(select(Valve).where(Valve.farm_id == farm.id).order_by(Valve.zone_id))).scalars().all()
+    pump = (await db.execute(select(Pump).where(Pump.farm_id == farm.id).order_by(Pump.id).limit(1))).scalar_one_or_none()
+    pump_dev = await db.get(Device, pump.device_id) if pump and pump.device_id else None
+
+    def crop_json(c: Crop) -> dict:
+        sd = None if c.stage_ini_days is None else {"initial": c.stage_ini_days, "development": c.stage_dev_days, "mid_season": c.stage_mid_days, "late_season": c.stage_late_days}
+        return {"code": c.code, "name_ar": c.name_ar, "name_en": c.name_en, "is_perennial": c.is_perennial, "stage_days": sd, "kc_initial_default": c.kc_ini,
+                "kc_mid_humid": c.kc_mid_humid, "kc_mid_arid": c.kc_mid_arid, "kc_end_humid": c.kc_end_humid, "kc_end_arid": c.kc_end_arid,
+                "root_depth_min_m": c.root_depth_min_m, "root_depth_max_m": c.root_depth_max_m, "p_fraction": c.p_fraction}
+
+    snap = {
+        "farm_id": str(farm.id), "gateway_id": str(gw.id), "lat": farm.lat, "lng": farm.lng, "timezone": farm.timezone,
+        "zones": [{"id": str(z.id), "name": z.name, "crop_code": crops[z.crop_id].code if z.crop_id in crops else None, "area_m2": z.area_m2, "soil_type": z.soil_type,
+                   "flow_rate_lpm": z.flow_rate_lpm, "max_runtime_min": z.max_runtime_min, "mode": z.mode, "moisture_target": z.moisture_target,
+                   "planting_date": z.planting_date.isoformat() if z.planting_date else None, "irrigation_method": z.irrigation_method, "efficiency": z.efficiency,
+                   "moisture_min_override": z.moisture_min_override} for z in zones],
+        "devices": [{"id": d.mqtt_client_id, "type": d.type, "zone_id": str(d.zone_id) if d.zone_id else None, "trust_status": d.trust_status,
+                     **({"soil_calib": {"dry_raw": soil[d.id].calib_dry_raw, "wet_raw": soil[d.id].calib_wet_raw}} if d.id in soil and soil[d.id].calib_dry_raw is not None else {})}
+                    for d in devices],
+        "valves": [{"zone_id": str(v.zone_id), "driver": v.driver, "relay_channel": v.relay_channel, "active_low": v.active_low} for v in valves],
+        "crops": [crop_json(c) for c in sorted(crops.values(), key=lambda c: c.code)],
+    }
+    if pump_dev:
+        snap["pump"] = {"device_id": pump_dev.mqtt_client_id, "flow_rate_lpm": pump.flow_rate_lpm, "max_runtime_min": pump.max_runtime_min}
+    return snap
+
+
+def _version(snap: dict) -> int:
+    import json
+    return int(hashlib.sha256(json.dumps(snap, sort_keys=True, default=str).encode()).hexdigest()[:12], 16)
+
+
+@router.get("/sync/pull")
+async def pull(since_version: int = 0, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    """`version` is a content hash of the whole farm configuration: it changes whenever any zone, device trust, valve or crop value changes."""
+    snap = await build_snapshot(db, gw)
+    v = _version(snap)
+    return {"version": v, "changed": v != since_version, "config": snap if v != since_version else None}
+
+
+async def _active_edge_model(db: AsyncSession, purpose: str) -> MLModel:
+    rows = (await db.execute(select(MLModel).where(MLModel.purpose == purpose, MLModel.is_active.is_(True)).order_by(MLModel.trained_at.desc()))).scalars()
+    for m in rows:
+        if "edge" in (m.deployed_targets or []):
+            return m
+    raise HTTPException(404, "no_active_model")
+
+
+@router.get("/models/active/{purpose}")
+async def active_model(purpose: str, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    m = await _active_edge_model(db, purpose)
+    size = Path(m.file_path).stat().st_size if m.file_path and Path(m.file_path).exists() else None
+    return {"id": str(m.id), "purpose": m.purpose, "algorithm": m.algorithm, "version": m.version, "sha256": m.sha256, "metrics": m.metrics, "size_bytes": size,
+            "download": f"/api/v1/edge/models/{m.id}/file"}
+
+
+@router.get("/models/{model_id}/file")
+async def model_file(model_id: uuid.UUID, request: Request, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    m = await db.get(MLModel, model_id)
+    root = Path(request.app.state.settings.models_dir).resolve()
+    f = Path(m.file_path).resolve() if m and m.file_path else None
+    if m is None or f is None or not f.is_file() or not f.is_relative_to(root) or "edge" not in (m.deployed_targets or []):
+        raise HTTPException(404, "not_found")
+    if hashlib.sha256(f.read_bytes()).hexdigest() != m.sha256:  # the stored file no longer matches its registered hash: never serve it
+        await log_event(db, source="system", event_type="model_file_integrity_failure", severity="critical", raw={"model_id": str(m.id)})
+        raise HTTPException(500, "model_integrity_failure")
+    return FileResponse(f, media_type="application/octet-stream", headers={"X-Model-SHA256": m.sha256})

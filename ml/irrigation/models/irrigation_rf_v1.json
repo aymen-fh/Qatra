@@ -1,0 +1,229 @@
+{
+  "sha256": "e370b7b4a5b75cd070fdd583f689bee43d9a2151e49e1093385cfef78a48eb2a",
+  "sklearn_version": "1.10.0",
+  "metrics": {
+    "regression": {
+      "rule_based_fao": {
+        "+1h": {
+          "mae": 1.194,
+          "rmse": 1.493,
+          "r2": 0.9916
+        },
+        "+3h": {
+          "mae": 1.196,
+          "rmse": 1.495,
+          "r2": 0.9915
+        },
+        "+6h": {
+          "mae": 1.202,
+          "rmse": 1.503,
+          "r2": 0.9914
+        },
+        "+12h": {
+          "mae": 1.218,
+          "rmse": 1.524,
+          "r2": 0.991
+        }
+      },
+      "linear_regression": {
+        "+1h": {
+          "mae": 1.005,
+          "rmse": 1.278,
+          "r2": 0.9939
+        },
+        "+3h": {
+          "mae": 1.052,
+          "rmse": 1.337,
+          "r2": 0.9932
+        },
+        "+6h": {
+          "mae": 1.135,
+          "rmse": 1.448,
+          "r2": 0.992
+        },
+        "+12h": {
+          "mae": 1.317,
+          "rmse": 1.683,
+          "r2": 0.989
+        }
+      },
+      "random_forest": {
+        "+1h": {
+          "mae": 0.72,
+          "rmse": 0.914,
+          "r2": 0.9969
+        },
+        "+3h": {
+          "mae": 0.739,
+          "rmse": 0.94,
+          "r2": 0.9967
+        },
+        "+6h": {
+          "mae": 0.776,
+          "rmse": 0.991,
+          "r2": 0.9962
+        },
+        "+12h": {
+          "mae": 0.858,
+          "rmse": 1.095,
+          "r2": 0.9953
+        }
+      }
+    },
+    "classification": {
+      "rule_based_fao": {
+        "accuracy": 0.9675,
+        "f1_macro": 0.8026,
+        "confusion_matrix": {
+          "labels": [
+            "no_need",
+            "within_hours",
+            "immediate"
+          ],
+          "matrix": [
+            [
+              15378,
+              118,
+              205
+            ],
+            [
+              58,
+              169,
+              49
+            ],
+            [
+              99,
+              32,
+              1136
+            ]
+          ]
+        }
+      },
+      "logistic_regression": {
+        "accuracy": 0.9283,
+        "f1_macro": 0.6957,
+        "confusion_matrix": {
+          "labels": [
+            "no_need",
+            "within_hours",
+            "immediate"
+          ],
+          "matrix": [
+            [
+              14921,
+              680,
+              100
+            ],
+            [
+              37,
+              228,
+              11
+            ],
+            [
+              309,
+              99,
+              859
+            ]
+          ]
+        }
+      },
+      "random_forest_classifier": {
+        "accuracy": 0.949,
+        "f1_macro": 0.7475,
+        "confusion_matrix": {
+          "labels": [
+            "no_need",
+            "within_hours",
+            "immediate"
+          ],
+          "matrix": [
+            [
+              15126,
+              464,
+              111
+            ],
+            [
+              40,
+              224,
+              12
+            ],
+            [
+              158,
+              94,
+              1015
+            ]
+          ]
+        }
+      },
+      "hybrid_rf_forecast_plus_fao_rule": {
+        "accuracy": 0.9646,
+        "f1_macro": 0.7684,
+        "confusion_matrix": {
+          "labels": [
+            "no_need",
+            "within_hours",
+            "immediate"
+          ],
+          "matrix": [
+            [
+              15336,
+              160,
+              205
+            ],
+            [
+              65,
+              162,
+              49
+            ],
+            [
+              32,
+              99,
+              1136
+            ]
+          ]
+        }
+      }
+    },
+    "feature_importance_rf_regressor": {
+      "theta_now": 0.9886,
+      "d1h": 0.0029,
+      "d6h": 0.0017,
+      "taw": 0.0016,
+      "d3h": 0.0012,
+      "margin": 0.0011,
+      "hour_sin": 0.001,
+      "hour_cos": 0.0005,
+      "hours_since_irrigation": 0.0004,
+      "etc": 0.0003,
+      "doy_cos": 0.0002,
+      "soil_coarse": 0.0001,
+      "temp_now": 0.0001,
+      "hum_now": 0.0001,
+      "last_irrigation_l_m2": 0.0,
+      "doy_sin": 0.0,
+      "soil_medium": 0.0,
+      "hum_mean_6h": 0.0,
+      "theta_crit": 0.0,
+      "kc": 0.0,
+      "temp_mean_6h": 0.0,
+      "stage": 0.0,
+      "soil_fine": 0.0
+    },
+    "dataset": {
+      "source": "simulator.py (FAO-24 water balance, Tripoli-like climate, DHT11-like noise)",
+      "zones": 30,
+      "days_per_zone": 240,
+      "rows": 86220,
+      "train_rows": 68976,
+      "test_rows": 17244,
+      "test_zones_held_out": 6,
+      "class_counts": {
+        "immediate": 12450,
+        "no_need": 71143,
+        "within_hours": 2627
+      },
+      "seed": 42
+    },
+    "limits": "Trained on SIMULATED data only. Targets are counterfactual (no irrigation, no rain). Retrain on real readings when enough are collected."
+  }
+}

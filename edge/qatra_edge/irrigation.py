@@ -43,6 +43,7 @@ class IrrigationController:
         flow = zone["flow_rate_lpm"] or 0
         self.db.x("INSERT INTO irrigation_events(id,zone_id,trigger,triggered_by,planned_start,planned_volume_l,status) VALUES(?,?,?,?,?,?,'queued')",
                   (ev, zone_id, trigger, actor, self.now(), round(flow * duration_s / 60, 2)))
+        self.db.outbox("irrigation_events", ev, "upsert", self.db.event_payload(ev))
         self.db.log_command(zone_id, "irrigate", {"duration_s": duration_s, "trigger": trigger}, "queued", actor)
         task = asyncio.create_task(self._run(ev, zone_id, duration_s, flow))
         self.tasks[zone_id] = task
@@ -86,7 +87,7 @@ class IrrigationController:
         dur = (self.now() - started) if started else 0.0
         self.db.x("UPDATE irrigation_events SET status=?, ended_at=?, duration_s=?, actual_volume_l=?, moisture_after=?, abort_reason=? WHERE id=?",
                   (status, self.now(), round(dur, 2), round(flow * dur / 60, 2), self._moisture(zone_id), reason, ev))
-        self.db.outbox("irrigation_events", ev, "upsert", {"zone_id": zone_id, "status": status, "duration_s": dur, "abort_reason": reason})
+        self.db.outbox("irrigation_events", ev, "upsert", self.db.event_payload(ev))
 
     async def _run(self, ev: str, zone_id: str, duration_s: float, flow: float) -> None:
         t = self.cfg.timings

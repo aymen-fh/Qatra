@@ -13,3 +13,5 @@ dist/
 infra/mosquitto/passwd
 infra/mosquitto/acl
 *.srl
+ml/irrigation/models/*.joblib
+ml/.venv/

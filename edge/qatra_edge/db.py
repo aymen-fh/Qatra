@@ -8,7 +8,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS config(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS crops(code TEXT PRIMARY KEY, name_ar TEXT, name_en TEXT, p_fraction REAL, data TEXT);
 CREATE TABLE IF NOT EXISTS zones(id TEXT PRIMARY KEY, name TEXT, crop_code TEXT, area_m2 REAL, soil_type TEXT, flow_rate_lpm REAL,
-  max_runtime_min INTEGER, mode TEXT DEFAULT 'auto', moisture_target REAL DEFAULT 90);
+  max_runtime_min INTEGER, mode TEXT DEFAULT 'auto', moisture_target REAL DEFAULT 90,
+  planting_date TEXT, irrigation_method TEXT DEFAULT 'drip', efficiency REAL, moisture_min_override REAL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, type TEXT, zone_id TEXT, trust_status TEXT DEFAULT 'pending',
   state TEXT DEFAULT 'unknown', last_seen_at REAL, last_seq INTEGER, last_ts REAL, rssi INTEGER, fw TEXT, last_ip TEXT);
 CREATE TABLE IF NOT EXISTS sensors(id TEXT PRIMARY KEY, device_id TEXT, zone_id TEXT, kind TEXT, model TEXT, unit TEXT,
@@ -41,6 +42,17 @@ class EdgeDB:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.executescript(SCHEMA)
+        self._add_missing_columns()
+
+    # columns added after Phase 2: a gateway upgraded in place keeps its database (CREATE IF NOT EXISTS does not alter tables)
+    ADDED = {"zones": (("planting_date", "TEXT"), ("irrigation_method", "TEXT DEFAULT 'drip'"), ("efficiency", "REAL"), ("moisture_min_override", "REAL"))}
+
+    def _add_missing_columns(self) -> None:
+        for table, cols in self.ADDED.items():
+            have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+            for name, decl in cols:
+                if name not in have:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         return self.conn.execute(sql, args).fetchall()
@@ -56,6 +68,12 @@ class EdgeDB:
         self.x("INSERT INTO sync_outbox(tbl,row_id,op,payload,created_at) VALUES(?,?,?,?,?)",
                (table, str(row_id), op, json.dumps(payload, ensure_ascii=False), time.time()))
 
+    def event_payload(self, ev_id: str) -> dict:
+        """Full irrigation_events row as a sync payload (the cloud upserts it by id, so every update carries the whole row)."""
+        r = self.one("SELECT * FROM irrigation_events WHERE id=?", (ev_id,))
+        return {k: r[k] for k in ("zone_id", "trigger", "planned_start", "started_at", "ended_at", "planned_volume_l", "actual_volume_l", "duration_s",
+                                  "moisture_before", "moisture_after", "status", "abort_reason")}
+
     def log_command(self, target: str, command: str, params: dict, result: str, actor: str = "system") -> None:
         self.x("INSERT INTO command_log(ts,target,command,params,result,actor) VALUES(?,?,?,?,?,?)",
                (time.time(), target, command, json.dumps(params), result, actor))
@@ -70,6 +88,21 @@ class EdgeDB:
         self.x("INSERT INTO alerts VALUES(?,?,?,?,?,?,?,?)", (aid, zone_id, device_id, kind, severity, ar, en, time.time()))
         self.outbox("alerts", aid, "insert", {"kind": kind, "severity": severity, "message_ar": ar, "message_en": en, "zone_id": zone_id})
 
+    def upsert_crop(self, c: dict) -> None:
+        self.x("INSERT INTO crops(code,name_ar,name_en,p_fraction,data) VALUES(?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET "
+               "name_ar=excluded.name_ar,name_en=excluded.name_en,p_fraction=excluded.p_fraction,data=excluded.data",
+               (c["code"], c.get("name_ar"), c.get("name_en"), c["p_fraction"], json.dumps(c, ensure_ascii=False)))
+
+    def load_crops_file(self, path: str) -> int:
+        crops = json.load(open(path, encoding="utf-8"))["crops"]
+        for c in crops:
+            self.upsert_crop(c)
+        return len(crops)
+
+    def cfg(self, key: str, default: str | None = None) -> str | None:
+        r = self.one("SELECT value FROM config WHERE key=?", (key,))
+        return r["value"] if r else default
+
     def purge_old_readings(self, days: int = 7) -> int:
         cur = self.conn.execute("DELETE FROM sensor_readings WHERE recorded_at < ?", (time.time() - days * 86400,))
         return cur.rowcount
@@ -77,11 +110,14 @@ class EdgeDB:
     def load_farm(self, cfg_file: dict, dht_type: str) -> None:
         """Upsert zones/devices/sensors/valves/pump from the farm JSON (cloud sync will replace this source in Phase 3)."""
         for z in cfg_file["zones"]:
-            self.x("INSERT INTO zones(id,name,crop_code,area_m2,soil_type,flow_rate_lpm,max_runtime_min,mode,moisture_target) VALUES(?,?,?,?,?,?,?,?,?) "
+            self.x("INSERT INTO zones(id,name,crop_code,area_m2,soil_type,flow_rate_lpm,max_runtime_min,mode,moisture_target,planting_date,irrigation_method,efficiency,moisture_min_override) "
+                   "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
                    "ON CONFLICT(id) DO UPDATE SET name=excluded.name,crop_code=excluded.crop_code,area_m2=excluded.area_m2,soil_type=excluded.soil_type,"
-                   "flow_rate_lpm=excluded.flow_rate_lpm,max_runtime_min=excluded.max_runtime_min,mode=excluded.mode,moisture_target=excluded.moisture_target",
+                   "flow_rate_lpm=excluded.flow_rate_lpm,max_runtime_min=excluded.max_runtime_min,mode=excluded.mode,moisture_target=excluded.moisture_target,"
+                   "planting_date=excluded.planting_date,irrigation_method=excluded.irrigation_method,efficiency=excluded.efficiency,moisture_min_override=excluded.moisture_min_override",
                    (z["id"], z["name"], z.get("crop_code"), z["area_m2"], z.get("soil_type", "medium"), z.get("flow_rate_lpm"),
-                    z.get("max_runtime_min", 10), z.get("mode", "auto"), z.get("moisture_target", 90)))
+                    z.get("max_runtime_min", 10), z.get("mode", "auto"), z.get("moisture_target", 90), z.get("planting_date"),
+                    z.get("irrigation_method", "drip"), z.get("efficiency"), z.get("moisture_min_override")))
         for d in cfg_file["devices"]:
             self.x("INSERT INTO devices(id,type,zone_id,trust_status) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET type=excluded.type,"
                    "zone_id=excluded.zone_id,trust_status=excluded.trust_status", (d["id"], d["type"], d.get("zone_id"), d.get("trust_status", "pending")))
@@ -99,7 +135,13 @@ class EdgeDB:
             self.x("INSERT INTO valves(zone_id,driver,relay_channel,gpio_line,active_low) VALUES(?,?,?,?,?) ON CONFLICT(zone_id) DO UPDATE SET "
                    "driver=excluded.driver,relay_channel=excluded.relay_channel,gpio_line=excluded.gpio_line,active_low=excluded.active_low",
                    (v["zone_id"], v.get("driver", "gateway_gpio"), v.get("relay_channel"), v.get("gpio_line"), 1 if v.get("active_low", True) else 0))
-        p = cfg_file["pump"]
-        self.x("INSERT INTO pumps(device_id,flow_rate_lpm,max_runtime_min) VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET "
-               "flow_rate_lpm=excluded.flow_rate_lpm,max_runtime_min=excluded.max_runtime_min",
-               (p["device_id"], p.get("flow_rate_lpm"), p.get("max_runtime_min", 10)))
+        for key in ("lat", "lng", "timezone"):
+            if key in cfg_file:
+                self.x("INSERT INTO config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(cfg_file[key])))
+        for c in cfg_file.get("crops", []):
+            self.upsert_crop(c)
+        p = cfg_file.get("pump")
+        if p:
+            self.x("INSERT INTO pumps(device_id,flow_rate_lpm,max_runtime_min) VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET "
+                   "flow_rate_lpm=excluded.flow_rate_lpm,max_runtime_min=excluded.max_runtime_min",
+                   (p["device_id"], p.get("flow_rate_lpm"), p.get("max_runtime_min", 10)))

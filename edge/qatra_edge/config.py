@@ -35,6 +35,16 @@ class EdgeConfig:
     gpio_chip: str = "/dev/gpiochip0"
     gpio_lines: dict[int, int] = field(default_factory=dict)  # relay_channel -> gpio line offset on the chip
     api_token: str = ""
+    crops_file: str = "../data/crops_seed.json"
+    models_dir: str = "models"
+    decision_interval_s: float = 300.0     # spec 4.5: every 5 minutes
+    min_confidence: float = 0.6            # below this the FAO rule-based forecast is used instead of the model
+    cloud_url: str = ""                    # e.g. https://cloud.example/api/v1 ; empty = fully offline
+    cloud_cert: str = "pki/gateway.crt"    # gateway client certificate (mTLS)
+    cloud_key: str = "pki/gateway.key"
+    cloud_ca: str = "pki/ca.crt"
+    sync_interval_s: float = 30.0
+    irrigation_cooldown_s: float = 7200.0  # no new automatic run within 2 h of the last one (sensor needs time to react)
 
     @classmethod
     def from_env(cls, farm_json: str | None = None) -> "EdgeConfig":
@@ -50,6 +60,8 @@ class EdgeConfig:
             mqtt_username=os.getenv("MQTT_USERNAME", ""), mqtt_password=os.getenv("MQTT_PASSWORD", ""),
             mqtt_ca_file=os.getenv("MQTT_CA_FILE", "pki/ca.crt"), gpio_chip=os.getenv("VALVE_GPIO_CHIP", "/dev/gpiochip0"),
             gpio_lines={int(k): int(v) for k, v in gpio.items()}, api_token=os.getenv("EDGE_API_TOKEN", ""),
+            cloud_url=os.getenv("CLOUD_URL", ""), cloud_cert=os.getenv("CLOUD_CLIENT_CERT", "pki/gateway.crt"), cloud_key=os.getenv("CLOUD_CLIENT_KEY", "pki/gateway.key"),
+            cloud_ca=os.getenv("CLOUD_CA_FILE", "pki/ca.crt"), sync_interval_s=float(os.getenv("SYNC_INTERVAL_S", "30")),
         )
 
     def topic(self, *parts: str) -> str:

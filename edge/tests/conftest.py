@@ -11,6 +11,7 @@ from qatra_edge.app import Edge
 from qatra_edge.bus import InMemoryBus
 from qatra_edge.config import EdgeConfig, Timings
 
+ROOT = Path(__file__).resolve().parents[2]
 FARM = json.loads((Path(__file__).resolve().parents[1] / "config/farm.example.json").read_text())
 
 
@@ -27,7 +28,7 @@ class RecordingBus(InMemoryBus):
 
 def make_cfg(tmp_path, parallel: int = 1, farm: dict | None = None) -> EdgeConfig:
     return EdgeConfig(farm_id="farm-demo", db_path=str(tmp_path / "edge.db"), max_parallel_zones=parallel, farm_file=copy.deepcopy(farm or FARM),
-                      api_token="test-token-" + str(time.time_ns()),
+                      api_token="test-token-" + str(time.time_ns()), crops_file=str(ROOT / "data/crops_seed.json"), models_dir=str(tmp_path / "models"),
                       timings=Timings(valve_open_delay_s=0.05, valve_close_delay_s=0.05, pump_ack_timeout_s=0.3, pump_off_retries=2, heartbeat_interval_s=0.1))
 
 

@@ -18,3 +18,14 @@
 
 Errors are `{"detail": "<code>"}`. Login failures are always `401 invalid_credentials`.
 Every write under `/admin` and `/security` is written to `audit_logs` (hash-chained) by middleware.
+
+## Edge gateway API (Phase 3, mTLS)
+Identity comes from nginx (`X-Client-Verify: SUCCESS`, `X-Client-DN: CN=<gateway uuid>`) plus `X-Proxy-Secret`; the backend returns 503 if `EDGE_PROXY_SECRET` is empty, 401 for missing/invalid identity, 403 for a revoked gateway (logged as a security event). Config: `infra/nginx/edge-mtls.conf.example`.
+
+| Method + path | Purpose |
+|---|---|
+| `POST /api/v1/edge/sync/push` | ≤500 items `{tbl,row_id,op,payload}`. Tables: sensor_readings, predictions, irrigation_events (upsert), alerts, security_events, notifications. Response `{accepted:[row_id], duplicates, rejected:[{tbl,row_id,error}]}`. Idempotent: inserts are deduplicated by `edge_sync_receipts`; every zone/sensor must belong to the gateway's own farm. |
+| `GET /api/v1/edge/sync/pull?since_version=N` | Farm snapshot (zones, devices + trust status + soil calibration, valves, pump, crops). `version` is a content hash; `changed:false` when equal. |
+| `GET /api/v1/edge/models/active/{purpose}` | Active model metadata + SHA-256 + download path. |
+| `GET /api/v1/edge/models/{id}/file` | Model bundle (only from `MODELS_DIR`, hash re-checked before serving). |
+| `POST /api/v1/edge/security/events` | Gateway security events (≤500). |
