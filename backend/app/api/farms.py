@@ -28,7 +28,8 @@ def _farm(f: Farm) -> dict:
 
 async def own_farm(farm_id: uuid.UUID, p: Principal, db: AsyncSession) -> Farm:
     f = await db.get(Farm, farm_id)
-    if f is None or f.deleted_at is not None or f.owner_id != p.user.id:
+    # admins (reached only through the /admin router, which re-uses these handlers) may see every farm; farmers only their own
+    if f is None or f.deleted_at is not None or (f.owner_id != p.user.id and p.user.role != "admin"):
         raise HTTPException(404, "not_found")
     return f
 

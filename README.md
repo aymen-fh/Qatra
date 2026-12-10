@@ -7,7 +7,8 @@ Monorepo. Spec: `docs/spec/Qatra_Master_Prompt.md`. Rules for the AI agent: `CLA
 - **Phase 2 IoT + Edge: done in simulation** (`edge/`: ingest, valve/pump interlocks, irrigation executor, hardware simulator, local API; `infra/mosquitto`, `scripts/pki`, `firmware/`). Broker config and firmware are written but not run/compiled yet, see `docs/ASSUMPTIONS.md` #16.
 - **Phase 3 Agronomy + AI: done in simulation** (FAO engine, simulator dataset, LR/RF training in `ml/irrigation/`, edge inference with FAO fallback, decision engine, irrigation events, edge↔cloud sync with hash-verified model delivery). Trained on simulated data only: see `docs/ml/irrigation.md`.
 - **Phase 4 Farmer app (Flutter): done** (`mobile/`: login, home, farm/zone detail with live chart, manual irrigate/stop, auto/manual, water usage, notifications, settings, ar/en). Backend gained the farmer API, WebSocket hub and cloud→edge command queue. FCM is a stub; not yet run on a phone: see `docs/mobile.md`.
-- Phases 5–9: not started. `dashboards/` is an empty placeholder. `mobile/_prototype/` is the old React UI kept as a design reference.
+- **Phase 5 Admin dashboard: done** (`dashboards/admin`, `/admin/*` API). Only tomato and potato are active crops. See `docs/dashboards.md`. Not built from the Figma export (unavailable), see `docs/ASSUMPTIONS.md` #40.
+- Phases 6–9: not started. `dashboards/security` is an empty placeholder. `mobile/_prototype/` is the old React UI kept as a design reference.
 
 ## Run the backend (local, SQLite)
 ```bash
@@ -28,6 +29,12 @@ make mobile-web       # web build for a quick look
 cd mobile && flutter run --dart-define=API_BASE=http://10.0.2.2:8000/api/v1   # Android emulator
 ```
 Details: `docs/mobile.md`.
+
+## Admin dashboard
+```bash
+make admin-install && make admin-dev     # http://localhost:5173, needs `make run` for the API
+make admin-test
+```
 
 ## Run the whole farm on a laptop (no hardware)
 ```bash

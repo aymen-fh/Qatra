@@ -49,7 +49,7 @@ async def count(app, model):
 async def test_pull_config_is_idempotent_and_follows_cloud_changes(app, gw, tmp_path):
     agent, db, _ = make_agent(app, gw, tmp_path)
     assert await agent.pull_config() is True
-    assert len(db.q("SELECT * FROM zones")) == 3 and len(db.q("SELECT * FROM crops")) >= 28
+    assert len(db.q("SELECT * FROM zones")) == 3 and len(db.q("SELECT * FROM crops")) == 2
     assert db.one("SELECT value FROM config WHERE key='lat'")["value"] == "32.887"
     assert {d["trust_status"] for d in db.q("SELECT * FROM devices")} == {"pending"}
     assert len(db.q("SELECT * FROM valves")) == 3 and db.one("SELECT * FROM pumps") is not None

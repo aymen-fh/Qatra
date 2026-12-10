@@ -73,4 +73,4 @@ async def test_crops_catalog_visible_to_any_authenticated_user(client, creds, he
     assert (await client.get("/crops")).status_code == 401
     t = await helpers.login(client, creds.farmer)
     crops = (await client.get("/crops", headers=helpers.auth(t))).json()
-    assert len(crops) == 28 and any(c["code"] == "tomato" and c["name_ar"] == "طماطم" for c in crops)
+    assert len(crops) == 2 and {c["code"] for c in crops} == {"tomato", "potato"} and any(c["code"] == "tomato" and c["name_ar"] == "طماطم" for c in crops)

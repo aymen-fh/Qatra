@@ -47,3 +47,13 @@ mobile-test:
 	cd mobile && flutter analyze && flutter test
 mobile-web:
 	cd mobile && flutter run -d chrome --web-port 5555 --dart-define=API_BASE=http://localhost:8000
+
+.PHONY: admin-install admin-dev admin-test admin-build
+admin-install:
+	cd dashboards && npm install
+admin-dev:
+	cd dashboards && npm run admin:dev
+admin-test:
+	cd dashboards && npm run admin:test
+admin-build:
+	cd dashboards && npm run admin:build

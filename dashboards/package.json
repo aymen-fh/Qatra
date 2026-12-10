@@ -1,0 +1,10 @@
+{
+  "name": "qatra-dashboards",
+  "private": true,
+  "workspaces": ["packages/*", "admin"],
+  "scripts": {
+    "admin:dev": "npm run dev -w admin",
+    "admin:build": "npm run build -w admin",
+    "admin:test": "npm run test -w admin"
+  }
+}

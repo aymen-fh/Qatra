@@ -45,3 +45,26 @@ Identity comes from nginx (`X-Client-Verify: SUCCESS`, `X-Client-DN: CN=<gateway
 | WS /ws?token= | subscribe `zone:<id>`, `farm:<id>` (super_admin: `security`); messages `subscribe`/`unsubscribe`/`ping` |
 | POST /edge/sync/pull | now also returns `commands` (start/stop) for the gateway |
 
+## Phase 5: admin API (`/admin/*`, role `admin` only; every write is audit-logged)
+Lists answer `{total, items}` with `limit`/`offset`.
+| Method & path | Notes |
+|---|---|
+| GET /stats/overview | counts, devices online/pending, water today, running events, open alerts, farm coordinates |
+| GET/POST /users · PATCH /users/{id} | farmers only; PATCH = name/phone (no lock/disable) |
+| GET/POST /farms · GET/PATCH/DELETE /farms/{id} | any owner; POST needs `owner_id` (must be a farmer) |
+| GET /zones · GET/PATCH/DELETE /zones/{id} · POST /farms/{id}/zones · PATCH /zones/{id}/mode | zone create/update rejects inactive crops |
+| POST /zones/{id}/irrigate · /stop | same rules as the farmer app (confirm, cooldown, limits) |
+| GET /crops · PATCH /crops/{id} | FAO parameters + `is_active`; 409 `crop_in_use` |
+| GET /soil-types | |
+| GET/POST /devices | POST registers as `pending` (409 `device_exists`) |
+| GET/POST /gateways · GET /valves · GET /pumps | |
+| POST /valves/{id}/test | `{confirm:true, duration_min<=5}` via the command queue |
+| GET/POST /schedules · PATCH/DELETE /schedules/{id} | `fixed` needs days + start + (duration xor volume) |
+| GET /irrigation-events | filters zone/status/trigger |
+| GET /readings?zone_id&kind&interval&from&to&format=json\|csv | |
+| GET /alerts · POST /alerts/{id}/ack | non-security alerts only |
+| GET /models/irrigation · POST /models/irrigation/{id}/activate · POST /models/irrigation/retrain | retrain queues a job |
+| GET /benchmarks?purpose=irrigation | |
+| GET /reports/water-usage?from&to&farm_id&format=json\|csv | |
+| POST /notifications/broadcast | all farmers or one farm's owner |
+
