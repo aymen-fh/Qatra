@@ -14,3 +14,4 @@
 12. Refresh token: JSON body for mobile; for dashboards (`X-Client: web`) it is an httpOnly, Secure, SameSite=Strict cookie scoped to `/api/v1/auth`.
 13. TOTP codes are accepted with ±1 step; replay of the same code inside the window is not blocked yet (hardening phase).
 14. Audit chain appends are serialised per process with an asyncio lock; with several workers, switch to a PG advisory lock (hardening phase).
+15. **Demo-scale hardware (owner decision):** everything 5 V where possible, one relay available now (more can be bought), pump not bought yet. The valves bought are 12 V NC, so they need a separate 12 V supply. Valve count/relay channels are configuration, and the simulator covers missing parts.
