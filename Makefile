@@ -27,7 +27,7 @@ acl:
 firmware-ca:
 	cp secrets/pki/ca.crt firmware/sensor-node/certs/ca.pem && cp secrets/pki/ca.crt firmware/pump-controller/certs/ca.pem
 
-.PHONY: train-ids register-ids ml-venv train-irrigation ml-test register-model test-all
+.PHONY: dump-routes train-ids register-ids ml-venv train-irrigation ml-test register-model test-all
 ml-venv:
 	python3 -m venv ml/.venv && ml/.venv/bin/pip install numpy scikit-learn joblib pytest
 train-irrigation:
@@ -36,6 +36,8 @@ ml-test:
 	ml/.venv/bin/python -m pytest -q ml/irrigation/tests ml/ids
 register-model:
 	cd backend && .venv/bin/python -m app.cli_models --file ../ml/irrigation/models/irrigation_rf_v1.joblib --metrics ../ml/irrigation/models/irrigation_rf_v1.json --purpose irrigation --version v1 --activate
+dump-routes:
+	cd backend && .venv/bin/python ../ml/ids/dump_routes.py
 train-ids:
 	cd ml/ids && ../.venv/bin/python train_http.py && ../.venv/bin/python train_flow.py
 register-ids:

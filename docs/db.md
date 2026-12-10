@@ -1,7 +1,7 @@
 # Database (39 tables, spec §7.1–7.4)
 
 Source of truth: `backend/app/models/*.py`. PostgreSQL DDL snapshot: `backend/alembic/versions/0001_initial.sql`.
-Append-only (DB triggers): `audit_logs`, `chain_of_custody`. Hash-chained: `audit_logs` (done), `chain_of_custody` (Phase 7).
+Append-only (DB triggers): `audit_logs`, `chain_of_custody`. Hash-chained: `audit_logs`, `chain_of_custody`.
 
 ```mermaid
 erDiagram

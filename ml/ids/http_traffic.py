@@ -6,11 +6,38 @@ farm names, Arabic text, SQL words in notes). `seed` makes train and test sets i
 """
 import json
 import random
+from pathlib import Path
 import urllib.parse
 
 UUIDS = ["3f2a9c1e-5b7d-4e8a-9c3d-1a2b3c4d5e6f", "9b1d7e22-0c44-4f6a-8a11-5d6e7f809a1b", "c0ffee00-1234-4abc-8def-0123456789ab"]
 AR_WORDS = ["طماطم", "بطاطا", "مزرعة النور", "المنطقة الشمالية", "ري صباحي", "حقل 3", "تحتاج مراقبة", "طرابلس", "بئر رقم 2", "الوجدي"]
 EN_WORDS = ["Farmer's field", "O'Brien farm", "north plot", "select a crop", "drop-in visit", "union of farmers", "update later", "or maybe tomorrow", "test--1", "a=b"]
+
+
+_ROUTES: list[tuple[str, str]] | None = None
+
+
+def route_table() -> list[tuple[str, str]]:
+    """(method, path template) of every REST route the real app exposes (`routes.json`, refreshed by `make dump-routes`). Normal traffic must cover all
+    legitimate endpoints, otherwise a new endpoint (e.g. the security dashboard's) looks 'unusual' to the model and legitimate admins get flagged."""
+    global _ROUTES
+    if _ROUTES is None:
+        _ROUTES = [tuple(r) for r in json.loads((Path(__file__).parent / "routes.json").read_text())]
+    return _ROUTES
+
+
+LEGIT_QUERIES = ["", "limit=25&offset=0", "role=super_admin", "role=admin&limit=100", "status=open", "severity=high", "q=" + "login", "success=false", "include_false_positives=true", "min_confidence=0.9",
+                 "trust_status=pending", "label=sql_injection&detector=http_model", "purpose=ids_flow", "from=2026-06-01&to=2026-06-30&format=csv"]
+
+
+def _from_routes(rng: random.Random):
+    import re
+    method, tpl = rng.choice(route_table())
+    path = re.sub(r"\{[^}]*(id|ip)[^}]*\}", lambda m: rng.choice(UUIDS) if "ip" not in m.group(0) else "203.0.113." + str(rng.randint(1, 250)), tpl)
+    path = re.sub(r"\{[^}]+\}", lambda m: rng.choice(["tomato", "potato", "1", "approve"]), path)
+    query = rng.choice(LEGIT_QUERIES) or None if method == "GET" else None
+    body = None if method in ("GET", "DELETE") else json.dumps(rng.choice([{}, {"name": rng.choice(AR_WORDS)}, {"confirm": True}, {"reason": "تحقيق في الحادثة"}, {"status": "investigating"}, {"values": {"lock_minutes": 30}}]))
+    return method, path, query, body
 
 
 def _normal(rng: random.Random) -> tuple[str, str, str | None, str | None]:
@@ -29,6 +56,8 @@ def _normal(rng: random.Random) -> tuple[str, str, str | None, str | None]:
         ("POST", "/api/v1/admin/notifications/broadcast", None, json.dumps({"title_ar": rng.choice(AR_WORDS), "body_ar": " ".join(rng.sample(AR_WORDS, 3))})),
         ("PATCH", f"/api/v1/admin/zones/{u}", None, json.dumps({"name": rng.choice(AR_WORDS + EN_WORDS), "moisture_target": rng.randint(60, 100)})),
     ]
+    if rng.random() < 0.55:
+        return _from_routes(rng)
     return rng.choice(kinds)
 
 

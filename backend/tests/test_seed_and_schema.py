@@ -43,8 +43,9 @@ async def test_migration_runs_on_real_postgres():
     from sqlalchemy.ext.asyncio import create_async_engine
     eng = create_async_engine(os.environ["POSTGRES_TEST_URL"])
     async with eng.begin() as conn:
-        for stmt in (ROOT / "alembic/versions/0001_initial.sql").read_text().split("\n--stmt\n"):
-            stmt = "\n".join(l for l in stmt.splitlines() if not l.startswith("-- GENERATED")).strip()
-            if stmt:
-                await conn.execute(text(stmt))
+        for f in sorted((ROOT / "alembic/versions").glob("*.sql")):
+            for stmt in f.read_text().split("\n--stmt\n"):
+                stmt = "\n".join(l for l in stmt.splitlines() if not l.startswith("-- GENERATED")).strip()
+                if stmt:
+                    await conn.execute(text(stmt))
     await eng.dispose()

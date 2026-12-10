@@ -76,7 +76,7 @@ class SecurityCase(Base):
 class IdsDetection(Base):
     __tablename__ = "ids_detections"
     id: Mapped[uuid.UUID] = uuid_pk()
-    detector: Mapped[str] = mapped_column(enum_type("ids_detector", "flow_model", "http_model", "rule"))
+    detector: Mapped[str] = mapped_column(enum_type("ids_detector", "flow_model", "http_model", "rule", "signature"))
     label: Mapped[str] = mapped_column(String(60), index=True)
     confidence: Mapped[float] = mapped_column(Float)
     severity: Mapped[str] = mapped_column(enum_type("detection_severity", *SEVERITIES))

@@ -17,9 +17,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
-from app.ids import response
+from app.ids import response, signatures
 from app.ids.flow_model import FlowModel
-from app.ids.http_model import HttpModel
+from app.ids.http_model import HttpModel, normalize
 from app.ids.labels import ATTACK_AR, SEV_ORDER, SEVERITY
 from app.ids.settings import load_settings
 from app.models import (Alert, BlockedIP, CaseTimeline, IdsDetection, LoginAttempt, MLModel, Notification, ResponseAction, SecurityCase, SecurityEvent, User)
@@ -173,10 +173,15 @@ class SecurityEngine:
         if self.http is None:
             return
         label, conf, probs = self.http.predict(method, path, query, body)
-        if label != "normal" and conf >= float(self.cfg("http_min_confidence")):
-            excerpt = mask(f"{method} {path}{'?' + query if query else ''} {body or ''}")[:BODY_EXCERPT]
-            await self.detect(label, "http_model", conf, ip, "endpoint", path[:200], {"probs": {k: round(v, 3) for k, v in probs.items()}, "status": status, "excerpt": excerpt},
-                              user_id=user_id, model=self.models_info.get("ids_http"), excerpt=excerpt, method=method, status_code=status)
+        detector = "http_model"
+        if label == "normal" or conf < float(self.cfg("http_min_confidence")):
+            sig = signatures.match(normalize(method, path, query, body))  # the model misses unseen payload families; signatures catch the textbook ones
+            if sig is None:
+                return
+            label, conf, detector = sig, 0.9, "signature"
+        excerpt = mask(f"{method} {path}{'?' + query if query else ''} {body or ''}")[:BODY_EXCERPT]
+        await self.detect(label, detector, conf, ip, "endpoint", path[:200], {"probs": {k: round(v, 3) for k, v in probs.items()}, "status": status, "excerpt": excerpt},
+                          user_id=user_id, model=self.models_info.get("ids_http") if detector == "http_model" else None, excerpt=excerpt, method=method, status_code=status)
 
     async def on_event(self, *, event_type: str, ip: str | None, user_id=None, raw: dict | None = None, source: str = "auth") -> None:
         """Rules fed by security_events written elsewhere (auth service, gateway)."""
@@ -282,7 +287,7 @@ class SecurityEngine:
 
     async def _playbook(self, db: AsyncSession, det: IdsDetection, *, user_id=None, device_id=None, zone_id=None) -> SecurityCase:
         cfg, label, ip = self.cfg, det.label, det.src_ip
-        title = f"{ATTACK_AR.get(label, label)}" + (f" من {ip}" if ip else "") + (f" على {det.target_ref}" if det.target_ref and det.target_kind != "endpoint" else "")
+        title = f"{ATTACK_AR.get(label, label)}" + (f" من {ip}" if ip else "") + (f" على {det.target_ref}" if det.target_ref and det.target_kind not in ("endpoint", "account") else "")
         case, new = await self._case_for(db, det, title)
         det.case_id = case.id
         db.add(CaseTimeline(case_id=case.id, kind="detection", description=f"{det.detector}: {label} (ثقة {det.confidence:.2f})", ref_table="ids_detections", ref_id=str(det.id)))
@@ -312,7 +317,8 @@ class SecurityEngine:
                 acts.append(await response.quarantine_device(db, self, case.id, did))
                 acts.append(await response.revoke_device_credentials(db, self, case.id, did))
         elif label == "suspicious_api":
-            if user_id:
+            u = await db.get(User, user_id) if user_id else None
+            if u is not None and u.role == "farmer":  # an automatic verdict never logs out an admin/super_admin: a case is opened for a human instead
                 acts.append(await response.revoke_sessions(db, self, case.id, user_id))
         elif label == "sensor_tampering" and zone_id:
             a = await response.set_zone_safe_mode(db, case.id, uuid.UUID(str(zone_id)))

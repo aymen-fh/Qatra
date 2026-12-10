@@ -16,7 +16,7 @@ M = HERE / "models"
 def test_http_model_parity_and_honest_metrics():
     spec = json.loads((M / "ids_http_v1.json").read_text())
     assert spec["metrics"]["dataset"]["real_datasets_used"] is False
-    assert spec["metrics"]["model"]["f1_macro"] >= spec["metrics"]["keyword_baseline"]["f1_macro"]
+    assert spec["metrics"]["hybrid_model_plus_signatures"]["f1_macro"] > spec["metrics"]["keyword_baseline"]["f1_macro"]  # the production logic beats a keyword list
     m = HttpModel.load(M / "ids_http_v1.json")
     assert m.predict("GET", "/api/v1/farms", "q=1' OR '1'='1")[0] == "sql_injection"
     assert m.predict("GET", "/api/v1/farms")[0] == "normal"

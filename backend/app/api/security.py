@@ -18,9 +18,16 @@ router = APIRouter(prefix="/security", tags=["security"], dependencies=[Depends(
 
 
 @router.get("/audit-logs")
-async def audit_logs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(AuditLog).order_by(AuditLog.id.desc()).limit(limit).offset(offset))).scalars()
-    total = (await db.execute(select(func.count()).select_from(AuditLog))).scalar_one()
+async def audit_logs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), q: str | None = Query(default=None, max_length=100), actor_id: uuid.UUID | None = None,
+                     db: AsyncSession = Depends(get_db)):
+    cond = []
+    if q:
+        like = f"%{q}%"
+        cond.append(AuditLog.action.ilike(like) | AuditLog.entity.ilike(like) | AuditLog.entity_id.ilike(like))
+    if actor_id:
+        cond.append(AuditLog.actor_id == actor_id)
+    rows = (await db.execute(select(AuditLog).where(*cond).order_by(AuditLog.id.desc()).limit(limit).offset(offset))).scalars()
+    total = (await db.execute(select(func.count()).select_from(AuditLog).where(*cond))).scalar_one()
     return {"total": total, "items": [{"id": a.id, "ts": a.ts, "actor_id": a.actor_id, "actor_role": a.actor_role, "action": a.action,
                                        "entity": a.entity, "entity_id": a.entity_id, "ip": a.ip, "hash": a.hash} for a in rows]}
 
@@ -31,9 +38,20 @@ async def verify_chain(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/login-attempts")
-async def login_attempts(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(LoginAttempt).order_by(LoginAttempt.created_at.desc()).limit(limit).offset(offset))).scalars()
-    return [{"id": r.id, "email_tried": r.email_tried, "ip": r.ip, "success": r.success, "failure_reason": r.failure_reason, "created_at": r.created_at} for r in rows]
+async def login_attempts(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), success: bool | None = None, db: AsyncSession = Depends(get_db)):
+    cond = [] if success is None else [LoginAttempt.success.is_(success)]
+    rows = (await db.execute(select(LoginAttempt).where(*cond).order_by(LoginAttempt.created_at.desc()).limit(limit).offset(offset))).scalars()
+    total = (await db.execute(select(func.count()).select_from(LoginAttempt).where(*cond))).scalar_one()
+    return {"total": total, "items": [{"id": r.id, "email_tried": r.email_tried, "ip": r.ip, "success": r.success, "failure_reason": r.failure_reason, "created_at": r.created_at} for r in rows]}
+
+
+@router.get("/users")
+async def list_users(role: str | None = None, limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0), db: AsyncSession = Depends(get_db)):
+    cond = [User.deleted_at.is_(None)] + ([User.role == role] if role else [])
+    rows = (await db.execute(select(User).where(*cond).order_by(User.created_at.desc()).limit(limit).offset(offset))).scalars()
+    total = (await db.execute(select(func.count()).select_from(User).where(*cond))).scalar_one()
+    return {"total": total, "items": [{"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role, "status": u.status, "mfa_enabled": u.mfa_enabled, "locked_until": u.locked_until,
+                                        "last_login_at": u.last_login_at, "last_login_ip": str(u.last_login_ip) if u.last_login_ip else None, "failed_login_count": u.failed_login_count} for u in rows]}
 
 
 class AdminIn(BaseModel):
@@ -73,5 +91,29 @@ async def unlock_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     u = await db.get(User, user_id)
     if u is None or u.deleted_at is not None:
         raise HTTPException(404, "not_found")
+    u.status, u.failed_login_count, u.locked_until = "active", 0, None
+    await db.commit()
+
+
+@router.post("/users/{user_id}/disable", status_code=204)
+async def disable_admin(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), svc: AuthService = Depends(get_auth_service)):
+    """Disables an admin account (and revokes its sessions). Only admin accounts: farmers are managed by admins, super admins are never disabled here."""
+    u = await db.get(User, user_id)
+    if u is None or u.deleted_at is not None:
+        raise HTTPException(404, "not_found")
+    if u.role != "admin":
+        raise HTTPException(409, "only_admin_accounts")
+    u.status = "disabled"
+    await db.commit()
+    await svc.revoke_user_sessions(u.id, "admin")
+
+
+@router.post("/users/{user_id}/enable", status_code=204)
+async def enable_admin(user_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    u = await db.get(User, user_id)
+    if u is None or u.deleted_at is not None:
+        raise HTTPException(404, "not_found")
+    if u.role != "admin":
+        raise HTTPException(409, "only_admin_accounts")
     u.status, u.failed_login_count, u.locked_until = "active", 0, None
     await db.commit()

@@ -17,6 +17,7 @@ export const ago = (d?: string | Date | null, now = Date.now()) => {
   if (s < 86400) return `منذ ${Math.round(s / 3600)} س`;
   return `منذ ${Math.round(s / 86400)} يوم`;
 };
+export const fmtDuration = (sec: number) => (sec < 90 ? `${Math.round(sec)} ث` : sec < 5400 ? `${Math.round(sec / 60)} د` : `${(sec / 3600).toFixed(1)} س`);
 export const Num = ({ children }: { children: ReactNode }) => <bdi className="num">{children}</bdi>;
 
 // ---- theme ---------------------------------------------------------------------------------------------------------------------------

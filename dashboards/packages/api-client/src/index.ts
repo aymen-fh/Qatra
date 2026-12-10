@@ -38,12 +38,26 @@ const MESSAGES: Record<string, string> = {
   root_depth_range: "عمق الجذور الأدنى يجب ألا يتجاوز الأقصى.",
   invalid_days: "أيام الأسبوع غير صالحة.",
   fixed_schedule_needs_days_start_and_duration_or_volume: "الجدول الثابت يحتاج أياماً ووقت بدء ومدة أو حجماً (واحداً فقط).",
+  protected_ip: "هذا العنوان محمي (loopback أو ضمن القائمة المسموحة).",
+  cannot_block_own_ip: "لا يمكن حجب عنوانك الحالي.",
+  invalid_ip: "عنوان IP غير صالح.",
+  invalid_status_transition: "لا يمكن الانتقال إلى هذه الحالة من الحالة الحالية.",
+  last_super_admin: "لا يمكن قفل آخر مشرف أمن.",
+  device_not_approved: "اعتمد الجهاز أولاً.",
+  device_revoked: "الجهاز مسحوب نهائياً؛ يُستبدل بجهاز جديد.",
+  assignee_must_be_super_admin: "المكلَّف يجب أن يكون مشرف أمن.",
+  only_admin_accounts: "هذا الإجراء لحسابات المشرفين فقط.",
+  cannot_lock_super_admin: "لا يمكن قفل حساب مشرف أمن.",
+  not_reversible: "لا يمكن التراجع عن هذا الإجراء.",
+  "integrity_failure:cipher_hash_mismatch": "فشل فحص السلامة: الملف المشفّر تغيّر.",
+  integrity_failure: "فشل فحص السلامة.",
   weak_password: "كلمة المرور ضعيفة.",
   network: "تعذّر الاتصال بالخادم.",
 };
 export const errorMessage = (e: unknown): string => {
   if (e instanceof ApiError) {
     if (e.status === 422 && e.code === "validation_error") return "بيانات غير صالحة، راجع الحقول.";
+    if (e.code.startsWith("integrity_failure")) return "فشل فحص سلامة الدليل: تم رفض العملية وتسجيلها.";
     return MESSAGES[e.code] ?? (e.status >= 500 ? "خطأ في الخادم." : "تعذّر إتمام العملية.");
   }
   return MESSAGES.network;
@@ -56,6 +70,8 @@ export class Api {
   private refreshing: Promise<boolean> | null = null;
   private listeners = new Set<Listener>();
   user: Principal | null = null;
+  /** For the WebSocket handshake only (browsers cannot set headers on WS). Never persisted. */
+  get accessToken() { return this.token; }
   constructor(private base = "/api/v1") {}
 
   onChange(l: Listener) { this.listeners.add(l); return () => this.listeners.delete(l); }
@@ -108,6 +124,19 @@ export class Api {
   async download(path: string, filename: string) {
     let r = await this.raw(path);
     if (r.status === 401 && (await this.refresh())) r = await this.raw(path);
+    if (!r.ok) throw await this.toError(r);
+    const url = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  /** POST that returns a file (evidence download needs a mandatory reason, so it cannot be a GET link). */
+  async downloadPost(path: string, json: unknown, filename: string) {
+    let r = await this.raw(path, { method: "POST", json });
+    if (r.status === 401 && (await this.refresh())) r = await this.raw(path, { method: "POST", json });
     if (!r.ok) throw await this.toError(r);
     const url = URL.createObjectURL(await r.blob());
     const a = Object.assign(document.createElement("a"), { href: url, download: filename });

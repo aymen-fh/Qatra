@@ -14,6 +14,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, confusion_matrix
 
 import http_traffic
+from app.ids import signatures  # noqa: E402
 from app.ids.http_model import MAX_CHARS, HttpModel, ngram_counts, normalize  # noqa: F401
 
 CLASSES = ["normal", "sql_injection", "xss", "suspicious_api"]
@@ -72,7 +73,12 @@ def main() -> None:
     pred = [model.predict(*r)[0] for r, _ in test]  # the exact code path used in production
     base = [keyword_rule(normalize(*r)) for r, _ in test]
     pred_same = [model.predict(*r)[0] for r, _ in same]
-    spec["metrics"] = {"model": metrics(yte, pred), "model_seen_families": metrics([l for _, l in same], pred_same), "keyword_baseline": metrics(yte, base),
+
+    def hybrid(r):  # production logic: confident model verdict first, then signatures
+        label, conf, _ = model.predict(*r)
+        return label if label != "normal" and conf >= 0.85 else (signatures.match(normalize(*r)) or "normal")
+    spec["metrics"] = {"model": metrics(yte, pred), "model_seen_families": metrics([l for _, l in same], pred_same), "keyword_baseline": metrics(yte, base), "hybrid_model_plus_signatures": metrics(yte, [hybrid(r) for r, _ in test]),
+                       "model_confident_only": metrics(yte, [(lambda t: t[0] if t[1] >= 0.85 else "normal")(model.predict(*r)) for r, _ in test]),
                        "dataset": {"source": "synthetic (ml/ids/http_traffic.py)", "train_requests": len(train), "test_requests": len(test), "test_split": "held-out payload families, independent seed",
                                    "real_datasets_used": False}, "limits": "Trained on synthetic traffic: precision on real-world traffic is unmeasured."}
     spec["trained_at"] = datetime.now(timezone.utc).isoformat()
@@ -81,6 +87,7 @@ def main() -> None:
     f.write_text(json.dumps(spec, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {f} ({f.stat().st_size // 1024} KB) sha256={hashlib.sha256(f.read_bytes()).hexdigest()[:16]}")
     print(f"model  acc={spec['metrics']['model']['accuracy']} f1_macro={spec['metrics']['model']['f1_macro']}")
+    print(f"model@0.85 f1_macro={spec['metrics']['model_confident_only']['f1_macro']}  hybrid f1_macro={spec['metrics']['hybrid_model_plus_signatures']['f1_macro']}")
     print(f"keyword baseline acc={spec['metrics']['keyword_baseline']['accuracy']} f1_macro={spec['metrics']['keyword_baseline']['f1_macro']}")
 
 

@@ -1,0 +1,4 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+bdi, .num { unicode-bidi: isolate; direction: ltr; display: inline-block; }
