@@ -33,20 +33,25 @@ class Principal:
     session: Session | None
 
 
-async def get_principal(request: Request, cred: HTTPAuthorizationCredentials | None = Depends(bearer),
-                        db: AsyncSession = Depends(get_db)) -> Principal:
-    if cred is None:
-        raise HTTPException(401, "not_authenticated")
+async def resolve_principal(app, token: str, db: AsyncSession) -> Principal:
+    """Validates an access token against its session and user (used by REST and WebSocket)."""
     try:
-        claims = request.app.state.jwt.decode(cred.credentials, "access")
-    except jwt.PyJWTError:
+        claims = app.state.jwt.decode(token, "access")
+        sess = await db.get(Session, uuid.UUID(claims["sid"]))
+        user = await db.get(User, uuid.UUID(claims["sub"]))
+    except (jwt.PyJWTError, ValueError, KeyError):
         raise HTTPException(401, "invalid_token")
-    sess = await db.get(Session, uuid.UUID(claims["sid"]))
-    user = await db.get(User, uuid.UUID(claims["sub"]))
     if (sess is None or sess.revoked_at is not None or sess.expires_at <= utcnow()
             or user is None or user.status != "active" or user.deleted_at is not None):
         raise HTTPException(401, "invalid_token")
     return Principal(user, sess)
+
+
+async def get_principal(request: Request, cred: HTTPAuthorizationCredentials | None = Depends(bearer),
+                        db: AsyncSession = Depends(get_db)) -> Principal:
+    if cred is None:
+        raise HTTPException(401, "not_authenticated")
+    return await resolve_principal(request.app, cred.credentials, db)
 
 
 def require_role(*roles: str):

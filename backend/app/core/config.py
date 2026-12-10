@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     max_body_bytes: int = 1_000_000
     models_dir: str = "models"                 # where ML model files are stored (edge downloads them from here)
     edge_proxy_secret: str = ""                # shared with nginx (mTLS terminator); empty = /edge/* disabled
+    fcm_credentials_path: str = ""             # Firebase service-account JSON; empty = push is a mock that only logs
     email_backend: str = "console"  # console = mock: prints the message to the log
 
     seed_farmer_password: str = ""

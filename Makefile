@@ -37,3 +37,13 @@ ml-test:
 register-model:
 	cd backend && .venv/bin/python -m app.cli_models --file ../ml/irrigation/models/irrigation_rf_v1.joblib --metrics ../ml/irrigation/models/irrigation_rf_v1.json --purpose irrigation --version v1 --activate
 test-all: test edge-test ml-test
+
+.PHONY: demo-data mobile-get mobile-test mobile-web
+demo-data:
+	cd backend && .venv/bin/python tools/demo_data.py
+mobile-get:
+	cd mobile && flutter pub get
+mobile-test:
+	cd mobile && flutter analyze && flutter test
+mobile-web:
+	cd mobile && flutter run -d chrome --web-port 5555 --dart-define=API_BASE=http://localhost:8000

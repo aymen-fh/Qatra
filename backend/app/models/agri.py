@@ -296,3 +296,19 @@ class Notification(Base):
     channel: Mapped[str] = mapped_column(enum_type("notification_channel", "push", "in_app"), default="in_app")
     sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class IrrigationCommand(Base):
+    """Cloud -> edge command queue (manual start/stop from the farmer app). The edge fetches pending rows on `/edge/sync/pull`."""
+
+    __tablename__ = "irrigation_commands"
+    id: Mapped[uuid.UUID] = uuid_pk()
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), index=True)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("irrigation_events.id"))
+    action: Mapped[str] = mapped_column(enum_type("command_action", "start", "stop"))
+    duration_min: Mapped[float | None] = mapped_column(Float)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(enum_type("command_status", "pending", "sent", "done", "failed", "expired"), default="pending")
+    created_at: Mapped[datetime] = created_col()
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)

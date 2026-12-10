@@ -16,8 +16,8 @@ MAX_ATTEMPTS_BEFORE_PARK = 50
 
 
 class SyncAgent:
-    def __init__(self, cfg, db, client: httpx.AsyncClient | None = None, on_model=None, on_config=None):
-        self.cfg, self.db, self.on_model, self.on_config = cfg, db, on_model, on_config
+    def __init__(self, cfg, db, client: httpx.AsyncClient | None = None, on_model=None, on_config=None, on_command=None):
+        self.cfg, self.db, self.on_model, self.on_config, self.on_command = cfg, db, on_model, on_config, on_command
         self.client = client or self._make_client()
         self._task: asyncio.Task | None = None
 
@@ -73,6 +73,12 @@ class SyncAgent:
         resp = await self.client.get("/edge/sync/pull", params={"since_version": int(self._state("config_version", "0"))})
         resp.raise_for_status()
         d = resp.json()
+        for cmd in d.get("commands") or []:  # manual start/stop queued from the farmer app; each is handed out once by the cloud
+            if self.on_command:
+                try:
+                    self.on_command(cmd)
+                except Exception:  # noqa: BLE001 - one bad command must not block config/model sync
+                    log.exception("cloud command %s failed", cmd.get("id"))
         if not d["changed"]:
             return False
         self.db.load_farm(d["config"], self.cfg.dht_type)

@@ -1,6 +1,8 @@
 """SyncAgent against a stub cloud (the backend repo has the full roundtrip test against the real API)."""
+import asyncio
 import hashlib
 import json
+import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +10,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from tests.conftest import FARM  # noqa: E402
 from qatra_edge.db import EdgeDB
 from qatra_edge.sync import SyncAgent
 
@@ -78,3 +81,40 @@ def test_phase2_database_is_upgraded_in_place(tmp_path):
     db = EdgeDB(str(tmp_path / "old.db"))
     db.x("INSERT INTO zones(id,name,area_m2,planting_date,efficiency) VALUES('z','n',1,'2026-01-01',0.9)")
     assert db.one("SELECT planting_date FROM zones")["planting_date"] == "2026-01-01"
+
+
+# ---------- manual commands from the farmer app (cloud -> edge) ----------
+async def test_cloud_start_command_reuses_the_cloud_event_id_and_runs_through_the_normal_controller(edge):
+    zone = FARM["zones"][0]["id"]
+    ev = str(uuid.uuid4())
+    edge.handle_cloud_command({"id": "c1", "zone_id": zone, "event_id": ev, "action": "start", "duration_min": 0.03, "expires_at": time.time() + 60})
+    assert edge.irrigation.tasks.get(zone) is not None
+    await asyncio.wait_for(edge.irrigation.tasks[zone], 5)
+    row = edge.db.one("SELECT status, triggered_by, trigger FROM irrigation_events WHERE id=?", (ev,))
+    assert (row["status"], row["triggered_by"], row["trigger"]) == ("completed", "cloud", "manual")
+    edge.handle_cloud_command({"id": "c1", "zone_id": zone, "event_id": ev, "action": "start", "duration_min": 0.03, "expires_at": time.time() + 60})
+    assert edge.irrigation.tasks.get(zone) is None and edge.db.one("SELECT COUNT(*) n FROM irrigation_events WHERE id=?", (ev,))["n"] == 1  # redelivery is ignored
+
+
+async def test_cloud_start_refused_is_reported_back_as_failed(edge):
+    zone = FARM["zones"][0]["id"]
+    await edge.irrigation.emergency_stop("test")
+    ev = str(uuid.uuid4())
+    edge.handle_cloud_command({"id": "c2", "zone_id": zone, "event_id": ev, "action": "start", "duration_min": 5, "expires_at": time.time() + 60})
+    r = edge.db.one("SELECT status, abort_reason FROM irrigation_events WHERE id=?", (ev,))
+    assert r["status"] == "failed" and r["abort_reason"] == "emergency_stop_active"
+    assert any(o["tbl"] == "irrigation_events" and o["row_id"] == ev for o in edge.db.q("SELECT * FROM sync_outbox"))
+
+
+async def test_cloud_stop_command_aborts_with_user_reason_and_expired_start_is_ignored(edge):
+    zone = FARM["zones"][0]["id"]
+    ev = str(uuid.uuid4())
+    edge.handle_cloud_command({"id": "c3", "zone_id": zone, "event_id": ev, "action": "start", "duration_min": 5, "expires_at": time.time() + 60})
+    await asyncio.sleep(0.2)
+    edge.handle_cloud_command({"id": "c4", "zone_id": zone, "event_id": None, "action": "stop", "duration_min": None, "expires_at": time.time() + 60})
+    await asyncio.sleep(0.5)
+    r = edge.db.one("SELECT status, abort_reason FROM irrigation_events WHERE id=?", (ev,))
+    assert r["status"] == "aborted" and r["abort_reason"] == "stopped_by_user"
+    stale = str(uuid.uuid4())
+    edge.handle_cloud_command({"id": "c5", "zone_id": zone, "event_id": stale, "action": "start", "duration_min": 5, "expires_at": time.time() - 1})
+    assert edge.db.one("SELECT 1 FROM irrigation_events WHERE id=?", (stale,)) is None

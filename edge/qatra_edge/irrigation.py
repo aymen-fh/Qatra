@@ -24,10 +24,12 @@ class IrrigationController:
         self.pump_lock = asyncio.Lock()
         self.pump_users = 0
         self.tasks: dict[str, asyncio.Task] = {}
+        self.stop_reasons: dict[str, str] = {}
         self.estopped = False
 
     # ---------- public ----------
-    def start_irrigation(self, zone_id: str, duration_s: float, trigger: str = "manual", actor: str = "system") -> tuple[str, asyncio.Task]:
+    def start_irrigation(self, zone_id: str, duration_s: float, trigger: str = "manual", actor: str = "system", event_id: str | None = None) -> tuple[str, asyncio.Task]:
+        """`event_id` lets a cloud command reuse the id of the event the farmer app already shows (one event, two places)."""
         zone = self.db.one("SELECT * FROM zones WHERE id=?", (zone_id,))
         if zone is None:
             raise IrrigationRefused("unknown_zone")
@@ -39,7 +41,7 @@ class IrrigationController:
             raise IrrigationRefused("zone_already_running")
         cap = min(float(zone["max_runtime_min"] or 10) * 60, float(self.db.one("SELECT max_runtime_min FROM pumps LIMIT 1")["max_runtime_min"] or 10) * 60)
         duration_s = max(0.0, min(duration_s, cap))
-        ev = str(uuid.uuid4())
+        ev = event_id or str(uuid.uuid4())
         flow = zone["flow_rate_lpm"] or 0
         self.db.x("INSERT INTO irrigation_events(id,zone_id,trigger,triggered_by,planned_start,planned_volume_l,status) VALUES(?,?,?,?,?,?,'queued')",
                   (ev, zone_id, trigger, actor, self.now(), round(flow * duration_s / 60, 2)))
@@ -68,9 +70,10 @@ class IrrigationController:
         self.db.alert("pump_fault", "critical", "🛑 تم تنفيذ الإيقاف الطارئ للري.", "Emergency stop executed.")
         self.db.log_command("farm", "emergency_stop", {}, "done", actor)
 
-    def stop_zone(self, zone_id: str) -> bool:
+    def stop_zone(self, zone_id: str, reason: str = "stopped_by_user") -> bool:
         t = self.tasks.get(zone_id)
         if t:
+            self.stop_reasons[zone_id] = reason
             t.cancel()
         return t is not None
 
@@ -108,7 +111,7 @@ class IrrigationController:
                     pump_counted = True
                 await asyncio.sleep(duration_s)
             except asyncio.CancelledError:
-                status, reason = "aborted", "emergency_stop"
+                status, reason = "aborted", self.stop_reasons.pop(zone_id, "emergency_stop")
             except InterlockError as e:
                 status, reason = "failed", f"interlock: {e}"
             except Exception as e:  # noqa: BLE001 - any failure must still reach the safe shutdown below

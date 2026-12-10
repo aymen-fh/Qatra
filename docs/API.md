@@ -29,3 +29,19 @@ Identity comes from nginx (`X-Client-Verify: SUCCESS`, `X-Client-DN: CN=<gateway
 | `GET /api/v1/edge/models/active/{purpose}` | Active model metadata + SHA-256 + download path. |
 | `GET /api/v1/edge/models/{id}/file` | Model bundle (only from `MODELS_DIR`, hash re-checked before serving). |
 | `POST /api/v1/edge/security/events` | Gateway security events (≤500). |
+
+## Phase 4: farmer API (all ownership-scoped, 404 for non-owners)
+| Method & path | Notes |
+|---|---|
+| GET/POST /farms · GET/PATCH/DELETE /farms/{id} | soft delete |
+| GET/POST /farms/{id}/zones · GET/PATCH/DELETE /zones/{id} | summary: crop, latest readings, AI decision, valve, running event |
+| PATCH /zones/{id}/mode | `auto` / `manual` / `off` |
+| GET /zones/{id}/latest, /readings?from&to&interval=raw\|5m\|1h\|1d&kind, /predictions/latest, /recommendation | |
+| POST /zones/{id}/irrigate | `{confirm:true, duration_min \| volume_l}` → 202. Errors: 409 `zone_off`/`already_irrigating`, 422 `flow_rate_unknown`/`exceeds_max_runtime`, 429 `too_soon`/`too_many_commands` |
+| POST /zones/{id}/stop | cancels an undelivered start or queues a stop |
+| GET /irrigation-events, /farms/{id}/water-usage?period=day\|week\|month, /farms/{id}/alerts | |
+| GET /notifications · PATCH /notifications/{id} · POST /notifications/read-all | |
+| POST/DELETE /push-tokens · GET /crops, /soil-types | |
+| WS /ws?token= | subscribe `zone:<id>`, `farm:<id>` (super_admin: `security`); messages `subscribe`/`unsubscribe`/`ping` |
+| POST /edge/sync/pull | now also returns `commands` (start/stop) for the gateway |
+

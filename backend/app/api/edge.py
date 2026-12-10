@@ -17,9 +17,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
-from app.models import (Alert, Crop, Device, EdgeGateway, EdgeSyncReceipt, Farm, IrrigationEvent, MLModel, Notification, Prediction,
+from app.models import (Alert, Crop, Device, EdgeGateway, EdgeSyncReceipt, Farm, IrrigationCommand, IrrigationEvent, MLModel, Notification, Prediction,
                         Pump, Sensor, SecurityEvent, SensorReading, Valve, Zone)
+from app.db.base import utcnow
 from app.services.events import log_event
+from app.services.push import send_push
 
 router = APIRouter(prefix="/edge", tags=["edge"])
 MAX_ITEMS = 500
@@ -74,6 +76,8 @@ class Applier:
         self._zones: dict[str, Zone | None] = {}
         self._sensors: dict[tuple[str, str], Sensor | None] = {}
         self._owner: uuid.UUID | None = None
+        self.live: list[tuple[str, dict]] = []   # (channel, message) published to WebSocket clients after the commit
+        self.pushes: list[tuple[str, str, dict]] = []
 
     async def zone(self, zone_id) -> Zone:
         key = str(zone_id)
@@ -108,6 +112,8 @@ class Applier:
             s = await self.sensor(p["sensor_id"])
             self.db.add(SensorReading(id=_id64(it.row_id), recorded_at=_dt(p["recorded_at"]), sensor_id=s.id, zone_id=s.zone_id, value=float(p["value"]),
                                       raw_value=p.get("raw_value"), quality=p.get("quality", "ok") if p.get("quality") in ("ok", "suspect", "invalid") else "suspect", gateway_id=self.gw.id))
+            if s.zone_id is not None:
+                self.live.append((f"zone:{s.zone_id}", {"type": "reading", "zone_id": str(s.zone_id), "kind": s.kind, "value": float(p["value"]), "t": _dt(p["recorded_at"]).isoformat()}))
         elif it.tbl == "predictions":
             z = await self.zone(p["zone_id"])
             cols = ("theta_now", "theta_1h", "theta_3h", "theta_6h", "theta_12h", "theta_crit", "hours_to_threshold", "water_need_pct", "et0_mm", "kc", "etc_mm", "confidence")
@@ -115,6 +121,7 @@ class Applier:
                                    recommended_volume_l=p.get("recommended_volume_l"), recommended_duration_min=p.get("recommended_duration_min"),
                                    features={"features": p.get("features"), "model_version": p.get("model_version"), "fallback_reason": p.get("fallback_reason"),
                                              "weather_fallback": p.get("weather_fallback"), "kc_assumed": p.get("kc_assumed")}, **{c: p.get(c) for c in cols}))
+            self.live.append((f"zone:{z.id}", {"type": "prediction", "zone_id": str(z.id), "decision": p["decision"], "theta_now": p.get("theta_now"), "hours_to_threshold": p.get("hours_to_threshold")}))
         elif it.tbl == "irrigation_events":
             z = await self.zone(p["zone_id"])
             ev = await self.db.get(IrrigationEvent, uuid.UUID(it.row_id))
@@ -126,21 +133,28 @@ class Applier:
             else:
                 for k, v in vals.items():
                     setattr(ev, k, v)
+            self.live += [(ch, {"type": "irrigation", "zone_id": str(z.id), "event_id": it.row_id, "status": p["status"]}) for ch in (f"zone:{z.id}", f"farm:{self.gw.farm_id}")]
+            if p["status"] in ("completed", "aborted", "failed"):  # close the matching cloud command
+                for c in (await self.db.execute(select(IrrigationCommand).where(IrrigationCommand.event_id == uuid.UUID(it.row_id), IrrigationCommand.status.in_(("pending", "sent"))))).scalars():
+                    c.status = "done" if p["status"] != "failed" else "failed"
         elif it.tbl == "alerts":
             zid = (await self.zone(p["zone_id"])).id if p.get("zone_id") else None
             self.db.add(Alert(id=uuid.UUID(it.row_id), farm_id=self.gw.farm_id, zone_id=zid, kind=p["kind"], severity=p["severity"], message_ar=p["message_ar"], message_en=p.get("message_en")))
+            self.live.append((f"farm:{self.gw.farm_id}", {"type": "alert", "zone_id": str(zid) if zid else None, "kind": p["kind"], "severity": p["severity"], "message_ar": p["message_ar"]}))
         elif it.tbl == "security_events":
             sev = p.get("severity") if p.get("severity") in ("info", "low", "medium", "high", "critical") else "medium"
             self.db.add(SecurityEvent(source="gateway", event_type=str(p.get("event_type", "unknown"))[:80], severity=sev, gateway_id=self.gw.id, raw=p))
         elif it.tbl == "notifications":
             z = await self.zone(p["zone_id"]) if p.get("zone_id") else None
             self.db.add(Notification(id=uuid.UUID(it.row_id), user_id=await self.owner_id(), title_ar=p["title_ar"], body_ar=p["body_ar"], title_en=p.get("title_en"),
-                                     body_en=p.get("body_en"), data={"zone_id": str(z.id) if z else None, "kind": p.get("kind")}, channel="in_app"))
+                                     body_en=p.get("body_en"), data={"zone_id": str(z.id) if z else None, "kind": p.get("kind")}, channel="in_app", sent_at=utcnow()))
+            self.pushes.append((p["title_ar"], p["body_ar"], {"zone_id": str(z.id) if z else None, "kind": p.get("kind")}))
+            self.live.append((f"farm:{self.gw.farm_id}", {"type": "notification", "title_ar": p["title_ar"], "body_ar": p["body_ar"]}))
         else:
             raise ValueError("unknown_table")
 
 
-async def apply_items(db: AsyncSession, gw: EdgeGateway, items: list[Item]) -> dict:
+async def apply_items(db: AsyncSession, gw: EdgeGateway, items: list[Item], request: Request | None = None) -> dict:
     ap, accepted, dups, rejected = Applier(db, gw), [], 0, []
     for it in items:
         # upserts (irrigation_events) are idempotent by id and the same row_id is legitimately sent again with newer state: no receipt for them
@@ -158,12 +172,21 @@ async def apply_items(db: AsyncSession, gw: EdgeGateway, items: list[Item]) -> d
         except (ValueError, KeyError, TypeError, SQLAlchemyError) as e:
             rejected.append({"tbl": it.tbl, "row_id": it.row_id, "error": type(e).__name__ if isinstance(e, SQLAlchemyError) else str(e)[:100]})
     await db.commit()
+    hub = getattr(request.app.state, "hub", None) if request is not None else None
+    if hub is not None:
+        for channel, msg in ap.live:
+            hub.publish(channel, msg)
+        for title, body, data in ap.pushes:
+            try:
+                await send_push(db, request.app.state.settings, await ap.owner_id(), title, body, data)
+            except Exception:  # push is best effort: never fail a sync because FCM is down
+                pass
     return {"accepted": accepted, "duplicates": dups, "rejected": rejected}
 
 
 @router.post("/sync/push")
-async def push(body: PushIn, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
-    return await apply_items(db, gw, body.items)
+async def push(body: PushIn, request: Request, gw: EdgeGateway = Depends(get_gateway), db: AsyncSession = Depends(get_db)):
+    return await apply_items(db, gw, body.items, request)
 
 
 class SecEvents(BaseModel):
@@ -219,7 +242,27 @@ async def pull(since_version: int = 0, gw: EdgeGateway = Depends(get_gateway), d
     """`version` is a content hash of the whole farm configuration: it changes whenever any zone, device trust, valve or crop value changes."""
     snap = await build_snapshot(db, gw)
     v = _version(snap)
-    return {"version": v, "changed": v != since_version, "config": snap if v != since_version else None}
+    return {"version": v, "changed": v != since_version, "config": snap if v != since_version else None, "commands": await _deliver_commands(db, gw)}
+
+
+async def _deliver_commands(db: AsyncSession, gw: EdgeGateway) -> list[dict]:
+    """Manual start/stop queued by the farmer app. A command is handed out once (pending -> sent); expired ones are never delivered."""
+    now = utcnow()
+    rows = (await db.execute(select(IrrigationCommand).join(Zone, Zone.id == IrrigationCommand.zone_id).where(
+        Zone.farm_id == gw.farm_id, IrrigationCommand.status == "pending").order_by(IrrigationCommand.created_at))).scalars().all()
+    out = []
+    for c in rows:
+        if c.expires_at <= now:
+            c.status = "expired"
+            ev = await db.get(IrrigationEvent, c.event_id) if c.event_id else None
+            if ev is not None and ev.status == "queued":
+                ev.status, ev.abort_reason = "failed", "edge_unreachable"
+            continue
+        c.status, c.sent_at = "sent", now
+        out.append({"id": str(c.id), "zone_id": str(c.zone_id), "event_id": str(c.event_id) if c.event_id else None, "action": c.action,
+                    "duration_min": c.duration_min, "expires_at": c.expires_at.timestamp()})
+    await db.commit()
+    return out
 
 
 async def _active_edge_model(db: AsyncSession, purpose: str) -> MLModel:

@@ -45,7 +45,7 @@ class Edge:
             self.db.load_crops_file(cfg.crops_file)
         self.model = self._load_model()
         self.engine = DecisionEngine(cfg, self.db, self.irrigation, self.model)
-        self.sync = SyncAgent(cfg, self.db, on_model=self._swap_model) if cfg.cloud_url else None
+        self.sync = SyncAgent(cfg, self.db, on_model=self._swap_model, on_command=self.handle_cloud_command) if cfg.cloud_url else None
         self.sim_nodes: list[SimSensorNode] = []
         self.sim_pump: SimPumpController | None = None
         self._tasks: list[asyncio.Task] = []
@@ -59,6 +59,26 @@ class Edge:
         except Exception as e:  # noqa: BLE001 - unreadable model / sklearn mismatch
             self.db.alert("abnormal_value", "medium", "⚠️ تعذر تحميل نموذج الذكاء الاصطناعي، يعمل النظام بالقواعد الزراعية.", f"AI model could not be loaded: {str(e)[:100]}")
         return None
+
+    def handle_cloud_command(self, cmd: dict) -> None:
+        """Executes a manual command from the farmer app through the SAME controller and interlocks as local requests. A refusal is reported
+        back as a failed event (same id) so the app does not show a start that never happened."""
+        zone, ev = cmd["zone_id"], cmd.get("event_id")
+        if cmd["action"] == "stop":
+            self.irrigation.stop_zone(zone, "stopped_by_user")
+            return
+        if cmd["action"] != "start" or not ev:
+            return
+        if cmd.get("expires_at") and float(cmd["expires_at"]) < self.irrigation.now():
+            return  # too old to act on blindly (the cloud has already marked it failed)
+        if self.db.one("SELECT 1 FROM irrigation_events WHERE id=?", (ev,)):
+            return  # redelivered after a crash/retry: already handled
+        try:
+            self.irrigation.start_irrigation(zone, float(cmd["duration_min"]) * 60, "manual", "cloud", event_id=ev)
+        except IrrigationRefused as e:
+            self.db.x("INSERT INTO irrigation_events(id,zone_id,trigger,triggered_by,planned_start,status,abort_reason) VALUES(?,?,?,?,?,'failed',?)",
+                      (ev, zone, "manual", "cloud", self.irrigation.now(), str(e)))
+            self.db.outbox("irrigation_events", ev, "upsert", self.db.event_payload(ev))
 
     def _swap_model(self, model) -> None:
         self.model = self.engine.model = model

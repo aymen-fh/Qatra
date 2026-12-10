@@ -1,0 +1,319 @@
+{
+ "@@locale": "ar",
+ "appName": "قطرة",
+ "tagline": "ري ذكي وآمن لمزرعتك",
+ "home": "الرئيسية",
+ "farms": "المزارع",
+ "irrigation": "الري",
+ "alerts": "التنبيهات",
+ "more": "المزيد",
+ "welcomeBack": "مرحباً بعودتك",
+ "loginSubtitle": "أدر مزرعتك بذكاء وأمان.",
+ "email": "البريد الإلكتروني",
+ "password": "كلمة المرور",
+ "signIn": "تسجيل الدخول",
+ "forgotPassword": "نسيت كلمة المرور؟",
+ "resetTitle": "استعادة كلمة المرور",
+ "resetSubtitle": "سنرسل رابط الاستعادة إلى بريدك الإلكتروني.",
+ "sendLink": "إرسال رابط الاستعادة",
+ "linkSent": "إذا كان الحساب موجوداً فقد أُرسلت رسالة الاستعادة.",
+ "backToSignIn": "العودة إلى تسجيل الدخول",
+ "noSignup": "الحسابات تُنشأ من قِبل مشرف النظام. تواصل معه للحصول على حساب.",
+ "invalidEmail": "أدخل بريداً إلكترونياً صحيحاً",
+ "passwordRequired": "كلمة المرور مطلوبة",
+ "mfaTitle": "رمز التحقق",
+ "mfaHint": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.",
+ "verify": "تحقق",
+ "secureNote": "البيانات عبر واجهة خلفية آمنة",
+ "errInvalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+ "errLocked": "الحساب مقفل مؤقتاً بسبب محاولات متكررة. حاول لاحقاً.",
+ "errNetwork": "تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.",
+ "errGeneric": "حدث خطأ غير متوقع. أعد المحاولة.",
+ "errForbidden": "ليس لديك صلاحية لهذا الإجراء.",
+ "errNotFound": "العنصر غير موجود.",
+ "errConfirmation": "يلزم تأكيد الأمر.",
+ "errMaxRuntime": "المدة تتجاوز الحد الأقصى المسموح لهذه المنطقة.",
+ "errFlowUnknown": "معدل التدفق غير محدد لهذه المنطقة. أضف عدد النقاطات وتصريفها.",
+ "errAlreadyIrrigating": "الري جارٍ بالفعل في هذه المنطقة.",
+ "errTooSoon": "أرسلت أمراً قبل لحظات. انتظر قليلاً ثم أعد المحاولة.",
+ "errTooMany": "تجاوزت عدد الأوامر المسموح في الساعة.",
+ "errZoneOff": "المنطقة متوقفة. غيّر الوضع أولاً.",
+ "errNotIrrigating": "لا يوجد ري جارٍ لإيقافه.",
+ "errInProgress": "يوجد ري جارٍ. أوقفه أولاً.",
+ "errWeakPassword": "كلمة المرور لا تستوفي الشروط (8 أحرف على الأقل).",
+ "errSessionExpired": "انتهت الجلسة. سجّل الدخول من جديد.",
+ "retry": "إعادة المحاولة",
+ "cancel": "إلغاء",
+ "confirm": "تأكيد",
+ "save": "حفظ",
+ "delete": "حذف",
+ "edit": "تعديل",
+ "add": "إضافة",
+ "close": "إغلاق",
+ "done": "تم",
+ "offlineBanner": "أنت غير متصل. تُعرض آخر بيانات محفوظة.",
+ "liveOn": "مباشر",
+ "liveOff": "غير متصل",
+ "greeting": "مرحباً، {name}",
+ "@greeting": {
+  "placeholders": {
+   "name": {
+    "type": "String"
+   }
+  }
+ },
+ "farmOk": "مزرعتك تعمل بصورة طبيعية.",
+ "currentFarm": "المزرعة الحالية",
+ "change": "تغيير",
+ "soilMoisture": "رطوبة التربة",
+ "temperature": "درجة الحرارة",
+ "airHumidity": "الرطوبة الجوية",
+ "updatedAgo": "تم التحديث {when}",
+ "@updatedAgo": {
+  "placeholders": {
+   "when": {
+    "type": "String"
+   }
+  }
+ },
+ "noDataYet": "لا توجد قراءات بعد",
+ "justNow": "الآن",
+ "secondsAgo": "منذ {n} ثانية",
+ "@secondsAgo": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "minutesAgo": "منذ {n} دقيقة",
+ "@minutesAgo": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "hoursAgo": "منذ {n} ساعة",
+ "@hoursAgo": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "daysAgo": "منذ {n} يوم",
+ "@daysAgo": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "aiRecommendation": "التوصية الذكية للري",
+ "decisionNoNeed": "لا تحتاج ري",
+ "decisionWithin": "تحتاج ري خلال {hours} ساعات",
+ "@decisionWithin": {
+  "placeholders": {
+   "hours": {
+    "type": "String"
+   }
+  }
+ },
+ "decisionImmediate": "تحتاج ري فوري",
+ "decisionUnknown": "بانتظار التحليل",
+ "recommendedAt": "موعد الري المقترح",
+ "recommendedWater": "المياه المقترحة",
+ "recommendedDuration": "المدة المقترحة",
+ "confidence": "ثقة الذكاء الاصطناعي",
+ "whyThis": "لماذا هذه التوصية؟",
+ "sourceModel": "توصية من نموذج الذكاء الاصطناعي",
+ "sourceRules": "توصية من القواعد الزراعية (FAO-24)",
+ "liters": "{n} لتر",
+ "@liters": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "minutesShort": "{n} د",
+ "@minutesShort": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "percent": "{n}%",
+ "@percent": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "startIrrigation": "بدء الري",
+ "stopIrrigation": "إيقاف الري",
+ "irrigationInProgress": "الري قيد التنفيذ",
+ "irrigating": "جاري الري",
+ "notIrrigating": "لا يجري الري",
+ "irrigationQueued": "بانتظار البوابة الطرفية…",
+ "confirmIrrigationTitle": "بدء الري؟",
+ "confirmIrrigationText": "سيتم إرسال أمر مصرّح به عبر واجهة الخادم الآمنة إلى بوابة المزرعة.",
+ "duration": "المدة",
+ "volume": "الكمية",
+ "byDuration": "بالمدة",
+ "byVolume": "بالكمية",
+ "minutesUnit": "دقيقة",
+ "litersUnit": "لتر",
+ "commandSent": "تم إرسال أمر الري",
+ "stopSent": "تم إرسال أمر الإيقاف",
+ "irrigationDone": "اكتمل الري",
+ "irrigationFailed": "فشل الري",
+ "irrigationAborted": "تم إيقاف الري",
+ "manualControl": "التحكم اليدوي مفعّل لحسابك",
+ "zones": "المناطق",
+ "zone": "منطقة",
+ "zoneDetails": "تفاصيل المنطقة",
+ "addZone": "إضافة منطقة",
+ "editZone": "تعديل المنطقة",
+ "noZones": "لا توجد مناطق بعد. أضف أول منطقة لمزرعتك.",
+ "addFarm": "إضافة مزرعة",
+ "editFarm": "تعديل المزرعة",
+ "farmDetails": "تفاصيل المزرعة",
+ "noFarms": "لا توجد مزارع بعد.",
+ "setCurrent": "تعيين كحالية",
+ "currentBadge": "الحالية",
+ "farmName": "اسم المزرعة",
+ "location": "الموقع",
+ "areaM2": "المساحة (م²)",
+ "defaultSoil": "نوع التربة الافتراضي",
+ "zoneName": "اسم المنطقة",
+ "crop": "المحصول",
+ "plantingDate": "تاريخ الزراعة",
+ "soilType": "نوع التربة",
+ "irrigationMethod": "طريقة الري",
+ "methodDrip": "تنقيط",
+ "methodSprinkler": "رشاشات",
+ "methodSurface": "سطحي",
+ "emittersCount": "عدد النقاطات",
+ "emitterLph": "تصريف النقاطة (لتر/ساعة)",
+ "soilFine": "ثقيلة (طينية) — تحتفظ بالماء طويلاً",
+ "soilMedium": "متوسطة (طميية) — الأكثر شيوعاً",
+ "soilCoarse": "خفيفة (رملية) — تجفّ بسرعة",
+ "chooseCrop": "اختر المحصول",
+ "searchCrop": "ابحث عن محصول",
+ "required": "هذا الحقل مطلوب",
+ "invalidNumber": "أدخل رقماً صحيحاً أكبر من صفر",
+ "deleteFarmTitle": "حذف المزرعة؟",
+ "deleteFarmText": "ستُحذف المزرعة ومناطقها من حسابك.",
+ "deleteZoneTitle": "حذف المنطقة؟",
+ "deleteZoneText": "ستُحذف المنطقة من مزرعتك.",
+ "modeAuto": "تلقائي",
+ "modeManual": "يدوي",
+ "modeOff": "متوقف",
+ "irrigationMode": "وضع الري",
+ "modeAutoHelp": "الذكاء الاصطناعي يقرر وقت الري وكميته.",
+ "modeManualHelp": "لن يروي النظام تلقائياً، أنت تتحكم.",
+ "modeOffHelp": "المنطقة متوقفة بالكامل.",
+ "liveReadings": "القراءات الحية",
+ "history": "السجل",
+ "range24h": "24 ساعة",
+ "range7d": "7 أيام",
+ "range30d": "30 يوماً",
+ "forecast": "توقع الرطوبة",
+ "now": "الآن",
+ "inHours": "بعد {n} ساعة",
+ "@inHours": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "criticalLevel": "الحد الحرج {n}",
+ "@criticalLevel": {
+  "placeholders": {
+   "n": {
+    "type": "String"
+   }
+  }
+ },
+ "irrigationHistory": "سجل الري",
+ "noHistory": "لا يوجد ري مسجّل بعد.",
+ "triggerAi": "توصية ذكية",
+ "triggerSchedule": "مجدول",
+ "triggerThreshold": "حد الرطوبة",
+ "triggerManual": "يدوي",
+ "triggerEmergency": "إيقاف طارئ",
+ "statusQueued": "بالانتظار",
+ "statusRunning": "جارٍ",
+ "statusCompleted": "مكتمل",
+ "statusAborted": "أُوقف",
+ "statusFailed": "فشل",
+ "moistureBeforeAfter": "الرطوبة من {before} إلى {after}",
+ "@moistureBeforeAfter": {
+  "placeholders": {
+   "before": {
+    "type": "String"
+   },
+   "after": {
+    "type": "String"
+   }
+  }
+ },
+ "waterUsage": "استهلاك المياه",
+ "periodDay": "اليوم",
+ "periodWeek": "الأسبوع",
+ "periodMonth": "الشهر",
+ "totalWater": "إجمالي المياه",
+ "savedWater": "وفّرت",
+ "savedHint": "مقارنة بجدول ري ثابت يومي يعوّض استهلاك المحصول.",
+ "byZone": "حسب المنطقة",
+ "irrigationEvents": "عمليات الري",
+ "noUsage": "لا يوجد استهلاك مسجّل في هذه الفترة.",
+ "notifications": "الإشعارات",
+ "alertCenter": "مركز التنبيهات",
+ "markAllRead": "تحديد الكل كمقروء",
+ "allRead": "الكل مقروء",
+ "filterAll": "الكل",
+ "filterAgri": "الزراعة",
+ "filterSystem": "النظام",
+ "filterSecurity": "الأمان",
+ "noAlerts": "لا توجد تنبيهات",
+ "noAlertsText": "لا توجد تنبيهات في هذا التصنيف حالياً.",
+ "accountAndSettings": "حسابي والإعدادات",
+ "profile": "الملف الشخصي",
+ "language": "اللغة",
+ "darkMode": "الوضع الداكن",
+ "appearance": "المظهر",
+ "security": "الأمان",
+ "changePassword": "تغيير كلمة المرور",
+ "currentPassword": "كلمة المرور الحالية",
+ "newPassword": "كلمة المرور الجديدة",
+ "passwordChanged": "تم تغيير كلمة المرور. ستحتاج لتسجيل الدخول من جديد على الأجهزة الأخرى.",
+ "activeSessions": "الجلسات النشطة",
+ "thisDevice": "هذا الجهاز",
+ "revoke": "إنهاء",
+ "logout": "تسجيل الخروج",
+ "logoutAll": "تسجيل الخروج من كل الأجهزة",
+ "logoutConfirm": "هل تريد تسجيل الخروج؟",
+ "about": "حول التطبيق",
+ "version": "الإصدار {v}",
+ "@version": {
+  "placeholders": {
+   "v": {
+    "type": "String"
+   }
+  }
+ },
+ "sessionsHint": "أنهِ أي جلسة لا تعرفها.",
+ "cropFieldNote": "بيانات المحاصيل من منظمة الفاو (النشرة 24).",
+ "valveOpen": "الصمام مفتوح",
+ "valveClosed": "الصمام مغلق",
+ "valveFault": "عطل في الصمام",
+ "sensorOffline": "المستشعر لا يرسل بيانات",
+ "lastIrrigation": "آخر ري",
+ "nextIrrigation": "الري التالي"
+}

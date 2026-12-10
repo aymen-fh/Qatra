@@ -28,12 +28,12 @@ async def test_seed_loads_fao_catalog_and_demo_data_and_is_idempotent(app, setti
 
 
 def test_every_table_compiles_for_postgres_and_is_in_the_migration():
-    sql = (ROOT / "alembic/versions/0001_initial.sql").read_text() + (ROOT / "alembic/versions/0002_edge_sync.sql").read_text()
+    sql = (ROOT / "alembic/versions/0001_initial.sql").read_text() + (ROOT / "alembic/versions/0002_edge_sync.sql").read_text() + (ROOT / "alembic/versions/0003_irrigation_commands.sql").read_text()
     for t in Base.metadata.sorted_tables:
         CreateTable(t).compile(dialect=postgresql.dialect())
         assert f"CREATE TABLE {t.name} " in sql, t.name
     assert sql.count("CREATE TRIGGER") == 2  # audit_logs + chain_of_custody are append-only
-    assert len(Base.metadata.tables) == 40
+    assert len(Base.metadata.tables) == 41
 
 
 @pytest.mark.postgres

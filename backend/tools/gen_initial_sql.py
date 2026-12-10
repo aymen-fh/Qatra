@@ -1,6 +1,7 @@
 """Regenerates the PostgreSQL DDL snapshots used by the Alembic migrations (run from backend/ with PYTHONPATH=.):
     python tools/gen_initial_sql.py            -> alembic/versions/0001_initial.sql  (frozen set of tables, see FROZEN)
     python tools/gen_initial_sql.py 0002 edge_sync_receipts   -> alembic/versions/0002_edge_sync.sql
+    python tools/gen_initial_sql.py 0003 irrigation_commands  -> 0003_irrigation_commands.sql
 Never regenerate a snapshot that has already been deployed: add a new revision instead."""
 import sys
 from pathlib import Path
@@ -10,7 +11,7 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.models import Base
 
-LATER = {"edge_sync_receipts"}   # tables introduced after 0001
+LATER = {"edge_sync_receipts", "irrigation_commands"}   # tables introduced after 0001
 d = postgresql.dialect()
 rev = sys.argv[1] if len(sys.argv) > 1 else "0001"
 names = set(sys.argv[2:]) if rev != "0001" else {t.name for t in Base.metadata.sorted_tables} - LATER
@@ -26,6 +27,6 @@ if rev == "0001":
         msg = f"{table} is append-only"
         out.append(f"CREATE OR REPLACE FUNCTION {table}_immutable() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION '{msg}'; END; $$ LANGUAGE plpgsql")
         out.append(f"CREATE TRIGGER {table}_immutable_trg BEFORE UPDATE OR DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION {table}_immutable()")
-fname = "0001_initial.sql" if rev == "0001" else "0002_edge_sync.sql"
+fname = {"0001": "0001_initial.sql", "0002": "0002_edge_sync.sql", "0003": "0003_irrigation_commands.sql"}[rev]
 Path("alembic/versions", fname).write_text("\n--stmt\n".join(out) + "\n")
 print(fname, len(out), "statements")
