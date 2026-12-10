@@ -1,0 +1,827 @@
+{
+  "soil_types": [
+    {
+      "code": "fine",
+      "name_ar": "تربة ثقيلة (طينية)",
+      "sa_mm_per_m": 200
+    },
+    {
+      "code": "medium",
+      "name_ar": "تربة متوسطة (طميية)",
+      "sa_mm_per_m": 140
+    },
+    {
+      "code": "coarse",
+      "name_ar": "تربة خفيفة (رملية)",
+      "sa_mm_per_m": 60
+    }
+  ],
+  "p_adjustment": "If ETcrop <= 3 mm/day multiply p and RAW by ~1.3; if ETcrop >= 8 mm/day multiply by ~0.7 (Table 39 footnote 1).",
+  "kc_note": "kc_mid/kc_end: 'humid' = RHmin>70%, 'arid' = RHmin<20%, wind 0-5 m/s. Interpolate linearly on RHmin. kc_initial_default 0.45 is an approximation (FAO-24 gives it only as a chart, Fig. 7).",
+  "crops": [
+    {
+      "code": "tomato",
+      "name_ar": "طماطم",
+      "name_en": "Tomato",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 30,
+        "development": 40,
+        "mid_season": 45,
+        "late_season": 30,
+        "total": 145
+      },
+      "stage_note": "Spring planting, Mediterranean (Table 22)",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.2,
+      "kc_end_humid": 0.6,
+      "kc_end_arid": 0.65,
+      "root_depth_min_m": 0.7,
+      "root_depth_max_m": 1.5,
+      "p_fraction": 0.4,
+      "raw_mm_per_m": {
+        "fine": 80,
+        "medium": 60,
+        "coarse": 25
+      },
+      "notes": "Table 39 prints 180 for fine soil; 0.4 x 200 = 80, so 80 is used (likely misprint).",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "potato",
+      "name_ar": "بطاطا",
+      "name_en": "Potato",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 30,
+        "mid_season": 45,
+        "late_season": 30,
+        "total": 130
+      },
+      "stage_note": "Late-winter planting, arid/semi-arid",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.7,
+      "kc_end_arid": 0.75,
+      "root_depth_min_m": 0.4,
+      "root_depth_max_m": 0.6,
+      "p_fraction": 0.25,
+      "raw_mm_per_m": {
+        "fine": 50,
+        "medium": 30,
+        "coarse": 15
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "onion_dry",
+      "name_ar": "بصل جاف",
+      "name_en": "Onion (dry)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 15,
+        "development": 25,
+        "mid_season": 70,
+        "late_season": 40,
+        "total": 150
+      },
+      "stage_note": "Spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.05,
+      "kc_end_humid": 0.75,
+      "kc_end_arid": 0.8,
+      "root_depth_min_m": 0.3,
+      "root_depth_max_m": 0.5,
+      "p_fraction": 0.25,
+      "raw_mm_per_m": {
+        "fine": 50,
+        "medium": 35,
+        "coarse": 15
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "onion_green",
+      "name_ar": "بصل أخضر",
+      "name_en": "Onion (green)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 30,
+        "mid_season": 10,
+        "late_season": 5,
+        "total": 70
+      },
+      "stage_note": "",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.0,
+      "kc_end_humid": 0.95,
+      "kc_end_arid": 1.0,
+      "root_depth_min_m": 0.3,
+      "root_depth_max_m": 0.5,
+      "p_fraction": 0.25,
+      "raw_mm_per_m": {
+        "fine": 50,
+        "medium": 35,
+        "coarse": 15
+      },
+      "notes": "Root/p taken from Onions row.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "pepper",
+      "name_ar": "فلفل",
+      "name_en": "Peppers (fresh)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 30,
+        "development": 35,
+        "mid_season": 40,
+        "late_season": 20,
+        "total": 125
+      },
+      "stage_note": "Early-spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.05,
+      "kc_end_humid": 0.8,
+      "kc_end_arid": 0.85,
+      "root_depth_min_m": 0.5,
+      "root_depth_max_m": 1.0,
+      "p_fraction": 0.25,
+      "raw_mm_per_m": {
+        "fine": 50,
+        "medium": 35,
+        "coarse": 15
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "cucumber",
+      "name_ar": "خيار",
+      "name_en": "Cucumber",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 50,
+        "late_season": 20,
+        "total": 130
+      },
+      "stage_note": "Spring planting, semi-arid",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.9,
+      "kc_mid_arid": 0.95,
+      "kc_end_humid": 0.7,
+      "kc_end_arid": 0.75,
+      "root_depth_min_m": 0.7,
+      "root_depth_max_m": 1.2,
+      "p_fraction": 0.5,
+      "raw_mm_per_m": {
+        "fine": 100,
+        "medium": 70,
+        "coarse": 30
+      },
+      "notes": "kc_end for fresh market.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "melon",
+      "name_ar": "بطيخ / شمام",
+      "name_en": "Melons (watermelon, cantaloupe)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 40,
+        "late_season": 20,
+        "total": 120
+      },
+      "stage_note": "Late-spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.0,
+      "kc_end_humid": 0.65,
+      "kc_end_arid": 0.75,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 1.5,
+      "p_fraction": 0.35,
+      "raw_mm_per_m": {
+        "fine": 70,
+        "medium": 50,
+        "coarse": 25
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "eggplant",
+      "name_ar": "باذنجان",
+      "name_en": "Eggplant",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 30,
+        "development": 45,
+        "mid_season": 40,
+        "late_season": 25,
+        "total": 140
+      },
+      "stage_note": "Late-spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.05,
+      "kc_end_humid": 0.8,
+      "kc_end_arid": 0.85,
+      "root_depth_min_m": 0.3,
+      "root_depth_max_m": 0.6,
+      "p_fraction": 0.2,
+      "raw_mm_per_m": {
+        "fine": 40,
+        "medium": 30,
+        "coarse": 15
+      },
+      "notes": "Not in Table 39: root/p from the generic 'Vegetables' row — verify.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "beans_green",
+      "name_ar": "فاصوليا خضراء",
+      "name_en": "Beans (green)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 20,
+        "development": 30,
+        "mid_season": 30,
+        "late_season": 10,
+        "total": 90
+      },
+      "stage_note": "Feb–Mar planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.0,
+      "kc_end_humid": 0.85,
+      "kc_end_arid": 0.9,
+      "root_depth_min_m": 0.5,
+      "root_depth_max_m": 0.7,
+      "p_fraction": 0.45,
+      "raw_mm_per_m": {
+        "fine": 90,
+        "medium": 65,
+        "coarse": 30
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "peas",
+      "name_ar": "بازلاء",
+      "name_en": "Peas",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 30,
+        "mid_season": 30,
+        "late_season": 15,
+        "total": 100
+      },
+      "stage_note": "Late-winter planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.95,
+      "kc_end_arid": 1.05,
+      "root_depth_min_m": 0.6,
+      "root_depth_max_m": 1.0,
+      "p_fraction": 0.35,
+      "raw_mm_per_m": {
+        "fine": 70,
+        "medium": 50,
+        "coarse": 25
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "carrot",
+      "name_ar": "جزر",
+      "name_en": "Carrots",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 40,
+        "late_season": 20,
+        "total": 120
+      },
+      "stage_note": "Early-spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.0,
+      "kc_mid_arid": 1.1,
+      "kc_end_humid": 0.7,
+      "kc_end_arid": 0.8,
+      "root_depth_min_m": 0.5,
+      "root_depth_max_m": 1.0,
+      "p_fraction": 0.35,
+      "raw_mm_per_m": {
+        "fine": 70,
+        "medium": 50,
+        "coarse": 20
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "cabbage",
+      "name_ar": "ملفوف / قرنبيط",
+      "name_en": "Crucifers (cabbage, cauliflower, broccoli)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 25,
+        "late_season": 10,
+        "total": 95
+      },
+      "stage_note": "Late-winter planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.05,
+      "kc_end_humid": 0.8,
+      "kc_end_arid": 0.9,
+      "root_depth_min_m": 0.4,
+      "root_depth_max_m": 0.5,
+      "p_fraction": 0.45,
+      "raw_mm_per_m": {
+        "fine": 90,
+        "medium": 65,
+        "coarse": 30
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "lettuce",
+      "name_ar": "خس",
+      "name_en": "Lettuce",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 20,
+        "development": 30,
+        "mid_season": 15,
+        "late_season": 10,
+        "total": 75
+      },
+      "stage_note": "Spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.0,
+      "kc_end_humid": 0.9,
+      "kc_end_arid": 0.9,
+      "root_depth_min_m": 0.3,
+      "root_depth_max_m": 0.5,
+      "p_fraction": 0.3,
+      "raw_mm_per_m": {
+        "fine": 60,
+        "medium": 40,
+        "coarse": 20
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "spinach",
+      "name_ar": "سبانخ",
+      "name_en": "Spinach",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 20,
+        "development": 20,
+        "mid_season": 15,
+        "late_season": 5,
+        "total": 60
+      },
+      "stage_note": "Spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.0,
+      "kc_end_humid": 0.9,
+      "kc_end_arid": 0.95,
+      "root_depth_min_m": 0.3,
+      "root_depth_max_m": 0.5,
+      "p_fraction": 0.2,
+      "raw_mm_per_m": {
+        "fine": 40,
+        "medium": 30,
+        "coarse": 15
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "beet_table",
+      "name_ar": "بنجر المائدة",
+      "name_en": "Beets (table)",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 15,
+        "development": 25,
+        "mid_season": 20,
+        "late_season": 10,
+        "total": 70
+      },
+      "stage_note": "Spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.0,
+      "kc_mid_arid": 1.05,
+      "kc_end_humid": 0.9,
+      "kc_end_arid": 0.95,
+      "root_depth_min_m": 0.6,
+      "root_depth_max_m": 1.0,
+      "p_fraction": 0.5,
+      "raw_mm_per_m": {
+        "fine": 100,
+        "medium": 70,
+        "coarse": 35
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "wheat",
+      "name_ar": "قمح",
+      "name_en": "Wheat",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 65,
+        "late_season": 40,
+        "total": 165
+      },
+      "stage_note": "Oct–Nov planting, warm-winter climates (small grains)",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.25,
+      "kc_end_arid": 0.2,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 1.5,
+      "p_fraction": 0.55,
+      "raw_mm_per_m": {
+        "fine": 105,
+        "medium": 70,
+        "coarse": 35
+      },
+      "notes": "p rises to 0.9 during ripening.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "barley",
+      "name_ar": "شعير",
+      "name_en": "Barley",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 65,
+        "late_season": 40,
+        "total": 165
+      },
+      "stage_note": "Oct–Nov planting, warm-winter climates (small grains)",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.25,
+      "kc_end_arid": 0.2,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 1.5,
+      "p_fraction": 0.55,
+      "raw_mm_per_m": {
+        "fine": 110,
+        "medium": 75,
+        "coarse": 35
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "maize",
+      "name_ar": "ذرة حبوب",
+      "name_en": "Corn / maize (grain)",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 30,
+        "development": 40,
+        "mid_season": 50,
+        "late_season": 30,
+        "total": 150
+      },
+      "stage_note": "Early-April planting, southern Spain",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.55,
+      "kc_end_arid": 0.6,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 1.7,
+      "p_fraction": 0.6,
+      "raw_mm_per_m": {
+        "fine": 120,
+        "medium": 80,
+        "coarse": 40
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "sorghum",
+      "name_ar": "ذرة رفيعة",
+      "name_en": "Sorghum",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 20,
+        "development": 35,
+        "mid_season": 40,
+        "late_season": 30,
+        "total": 125
+      },
+      "stage_note": "Mid-June planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.0,
+      "kc_mid_arid": 1.1,
+      "kc_end_humid": 0.5,
+      "kc_end_arid": 0.55,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 2.0,
+      "p_fraction": 0.55,
+      "raw_mm_per_m": {
+        "fine": 110,
+        "medium": 75,
+        "coarse": 35
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "sunflower",
+      "name_ar": "عباد الشمس",
+      "name_en": "Sunflower",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 25,
+        "development": 35,
+        "mid_season": 45,
+        "late_season": 25,
+        "total": 130
+      },
+      "stage_note": "Spring planting, Mediterranean",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.4,
+      "kc_end_arid": 0.35,
+      "root_depth_min_m": 0.8,
+      "root_depth_max_m": 1.5,
+      "p_fraction": 0.45,
+      "raw_mm_per_m": {
+        "fine": 90,
+        "medium": 60,
+        "coarse": 30
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "groundnut",
+      "name_ar": "فول سوداني",
+      "name_en": "Groundnuts (peanuts)",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 35,
+        "development": 45,
+        "mid_season": 35,
+        "late_season": 25,
+        "total": 140
+      },
+      "stage_note": "Late-spring planting, coastal Lebanon",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 0.95,
+      "kc_mid_arid": 1.05,
+      "kc_end_humid": 0.55,
+      "kc_end_arid": 0.6,
+      "root_depth_min_m": 0.5,
+      "root_depth_max_m": 1.0,
+      "p_fraction": 0.4,
+      "raw_mm_per_m": {
+        "fine": 80,
+        "medium": 55,
+        "coarse": 25
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "sugarbeet",
+      "name_ar": "بنجر سكري",
+      "name_en": "Sugar beet",
+      "category": "field",
+      "is_perennial": false,
+      "stage_days": {
+        "initial": 35,
+        "development": 60,
+        "mid_season": 70,
+        "late_season": 40,
+        "total": 205
+      },
+      "stage_note": "Late-winter planting, warm-winter desert",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": 1.05,
+      "kc_mid_arid": 1.15,
+      "kc_end_humid": 0.9,
+      "kc_end_arid": 1.0,
+      "root_depth_min_m": 0.7,
+      "root_depth_max_m": 1.2,
+      "p_fraction": 0.5,
+      "raw_mm_per_m": {
+        "fine": 100,
+        "medium": 70,
+        "coarse": 30
+      },
+      "notes": "",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "alfalfa",
+      "name_ar": "برسيم حجازي",
+      "name_en": "Alfalfa",
+      "category": "forage",
+      "is_perennial": true,
+      "stage_days": null,
+      "stage_note": "Perennial; cut 2–8 times/year",
+      "kc_initial_default": null,
+      "kc_mid_humid": 0.85,
+      "kc_mid_arid": 0.95,
+      "kc_end_humid": 0.85,
+      "kc_end_arid": 0.95,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 2.0,
+      "p_fraction": 0.55,
+      "raw_mm_per_m": {
+        "fine": 110,
+        "medium": 75,
+        "coarse": 35
+      },
+      "notes": "Table 23: kc mean 0.85 humid / 0.95 dry; peak 1.05/1.15; low 0.5/0.4.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "olive",
+      "name_ar": "زيتون",
+      "name_en": "Olives",
+      "category": "tree",
+      "is_perennial": true,
+      "stage_days": null,
+      "stage_note": "Perennial, mature trees",
+      "kc_initial_default": null,
+      "kc_mid_humid": 0.4,
+      "kc_mid_arid": 0.7,
+      "kc_end_humid": 0.4,
+      "kc_end_arid": 0.7,
+      "root_depth_min_m": 1.2,
+      "root_depth_max_m": 1.7,
+      "p_fraction": 0.65,
+      "raw_mm_per_m": {
+        "fine": 130,
+        "medium": 95,
+        "coarse": 45
+      },
+      "notes": "kc 0.4–0.7 depending on spacing/age; critical: before fruit set and Aug–Sep.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "date_palm",
+      "name_ar": "نخيل التمر",
+      "name_en": "Dates",
+      "category": "tree",
+      "is_perennial": true,
+      "stage_days": null,
+      "stage_note": "Perennial, mature groves",
+      "kc_initial_default": null,
+      "kc_mid_humid": 0.8,
+      "kc_mid_arid": 1.0,
+      "kc_end_humid": 0.8,
+      "kc_end_arid": 1.0,
+      "root_depth_min_m": 1.5,
+      "root_depth_max_m": 2.5,
+      "p_fraction": 0.5,
+      "raw_mm_per_m": {
+        "fine": 100,
+        "medium": 70,
+        "coarse": 30
+      },
+      "notes": "kc 0.8–1.0 depending on climate.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "citrus",
+      "name_ar": "حمضيات",
+      "name_en": "Citrus",
+      "category": "tree",
+      "is_perennial": true,
+      "stage_days": null,
+      "stage_note": "Perennial, large trees ~70% cover, clean cultivated",
+      "kc_initial_default": null,
+      "kc_mid_humid": 0.65,
+      "kc_mid_arid": 0.75,
+      "kc_end_humid": 0.65,
+      "kc_end_arid": 0.75,
+      "root_depth_min_m": 1.2,
+      "root_depth_max_m": 1.5,
+      "p_fraction": 0.5,
+      "raw_mm_per_m": {
+        "fine": 100,
+        "medium": 70,
+        "coarse": 30
+      },
+      "notes": "Table 25 monthly kc (Jan..Dec): .75 .75 .70 .70 .70 .65 .65 .65 .65 .70 .70 .70",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "grapes",
+      "name_ar": "عنب",
+      "name_en": "Grapes",
+      "category": "tree",
+      "is_perennial": true,
+      "stage_days": null,
+      "stage_note": "Perennial; monthly kc in Table 27",
+      "kc_initial_default": null,
+      "kc_mid_humid": null,
+      "kc_mid_arid": null,
+      "kc_end_humid": null,
+      "kc_end_arid": null,
+      "root_depth_min_m": 1.0,
+      "root_depth_max_m": 2.0,
+      "p_fraction": 0.35,
+      "raw_mm_per_m": {
+        "fine": 70,
+        "medium": 50,
+        "coarse": 20
+      },
+      "notes": "Use Table 27 monthly kc by climate.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    },
+    {
+      "code": "strawberry",
+      "name_ar": "فراولة",
+      "name_en": "Strawberries",
+      "category": "vegetable",
+      "is_perennial": false,
+      "stage_days": null,
+      "stage_note": "Stage lengths not in Table 22",
+      "kc_initial_default": 0.45,
+      "kc_mid_humid": null,
+      "kc_mid_arid": null,
+      "kc_end_humid": null,
+      "kc_end_arid": null,
+      "root_depth_min_m": 0.2,
+      "root_depth_max_m": 0.3,
+      "p_fraction": 0.15,
+      "raw_mm_per_m": {
+        "fine": 30,
+        "medium": 20,
+        "coarse": 10
+      },
+      "notes": "kc not given in FAO-24 Table 21.",
+      "source": "FAO Irrigation & Drainage Paper 24 (Doorenbos & Pruitt, rev. 1977): Tables 21, 22, 23, 25, 39"
+    }
+  ]
+}
