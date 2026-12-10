@@ -57,3 +57,7 @@
 55. **PDF reports** use reportlab with arabic-reshaper + python-bidi and a system TTF (Arial Unicode on macOS, DejaVu/Noto on Linux, or `REPORT_FONT_PATH`); with no Arabic-capable font the PDF degrades to Latin-only (the stored JSON content stays complete). Layout was checked programmatically, not visually proofread.
 56. **Privileged accounts are never logged out by an automatic verdict:** the `suspicious_api` playbook revokes sessions only for farmers; for admin/super_admin it opens a case. Detector value `signature` was added (migration 0004; the Postgres migration test was updated but could not be run here: no PostgreSQL available).
 57. **Security dashboard:** `mfa_required_super_admin` is shown as always on (not editable). "Force password reset" from the spec is not implemented. Edge-vs-cloud IDS benchmarks are Phase 9. The live feed uses the WebSocket `security` channel.
+58. **Benchmarks:** one shared script (`ml/benchmarks/run_benchmark.py`) is run on each machine and imported; the API never benchmarks itself. Only a laptop (cloud stand-in) run exists; the edge row requires the Banana Pi. See `docs/benchmarks.md`.
+59. **Hardening files not executed:** `infra/postgres/grants.sql`, nginx config, backup scripts and Docker compose were never run (no PostgreSQL/Docker/nginx here). See `docs/security/hardening.md` for the full done / not-done table.
+60. **react-router-dom upgraded to v7** in both dashboards to clear npm audit advisories; the existing tests and builds pass.
+

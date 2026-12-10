@@ -107,3 +107,15 @@ async def test_sessions_list_and_cannot_revoke_foreign_session(client, creds, he
     admin_session = (await client.get("/auth/sessions", headers=helpers.auth(a))).json()[0]["id"]
     assert (await client.delete(f"/auth/sessions/{admin_session}", headers=helpers.auth(f))).status_code == 404
     assert (await client.get("/auth/sessions", headers=helpers.auth(f))).json()[0]["current"] is True
+
+
+async def test_oversized_body_without_content_length_is_rejected(client, app):
+    app.state.settings.max_body_bytes = 1000
+
+    async def gen():
+        yield b'{"email": "a@b.com", "password": "' + b"x" * 5000 + b'"}'
+
+    r = await client.post("/auth/login", content=gen(), headers={"content-type": "application/json"})   # chunked: no Content-Length
+    assert r.status_code == 413
+    r = await client.post("/auth/login", json={"email": "a@b.com", "password": "x" * 5000})
+    assert r.status_code == 413

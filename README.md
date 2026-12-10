@@ -11,7 +11,8 @@ Monorepo. Spec: `docs/spec/Qatra_Master_Prompt.md`. Rules for the AI agent: `CLA
 - **Phase 7 Forensics: done** (encrypted evidence vault, hash-chained custody, versioned PDF reports; see `docs/security/forensics.md`).
 - **Phase 6 Security core: done** (request logging, rule engine, HTTP + flow IDS, cases/playbooks, `/security/*` API; IDS trained on synthetic data, see `docs/security/ids.md`).
 - **Phase 5 Admin dashboard: done** (`dashboards/admin`, `/admin/*` API). Only tomato and potato are active crops. See `docs/dashboards.md`. Not built from the Figma export (unavailable), see `docs/ASSUMPTIONS.md` #40.
-- Phases 6–9: not started. `dashboards/security` is an empty placeholder. `mobile/_prototype/` is the old React UI kept as a design reference.
+- **Phase 9 Benchmarks + attack sim + hardening + docs: done as far as possible without hardware** (`ml/benchmarks`, `security/attack-sim`, `docs/benchmarks.md`, `docs/security/hardening.md`). No Banana Pi benchmark yet; Postgres/Docker/nginx files untested.
+- `mobile/_prototype/` is the old React UI kept as a design reference.
 
 ## Run the backend (local, SQLite)
 ```bash

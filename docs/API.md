@@ -92,3 +92,7 @@ Lists answer `{total, items}` with `limit`/`offset`.
 | POST /security/evidence/{id}/download | body `{reason}` mandatory; decrypts; custody `decrypted` + `downloaded`; refused (409) if integrity fails |
 | GET /security/evidence/{id}/custody · GET /security/custody/verify-chain | |
 | POST /security/cases/{id}/report · GET /cases/{id}/reports · GET /security/reports/{id} · /reports/{id}/pdf | versioned, hash stored, PDF hash re-checked on download (audit-logged) |
+
+## Phase 9 — Benchmarks
+- `GET /security/benchmarks?purpose=ids|irrigation` · `GET /security/benchmarks/export?purpose=…` (CSV) · `POST /security/benchmarks` (import the JSON from `run_benchmark.py`) — super_admin.
+- `GET /admin/benchmarks?purpose=irrigation` — admin (existing).

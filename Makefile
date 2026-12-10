@@ -64,3 +64,9 @@ admin-test:
 	cd dashboards && npm run admin:test
 admin-build:
 	cd dashboards && npm run admin:build
+
+.PHONY: bench-cloud attack-demo
+bench-cloud:
+	ml/.venv/bin/python ml/benchmarks/run_benchmark.py --location cloud --irrigation --out ml/benchmarks/result_cloud.json
+attack-demo:
+	python3 security/attack-sim/attack.py brute-force && python3 security/attack-sim/attack.py injection

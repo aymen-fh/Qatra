@@ -374,3 +374,40 @@ async def test_automatic_verdicts_never_log_out_privileged_users(app, eng, clien
     await from_ip(app, "203.0.113.32").get("/crops?file=../../../etc/passwd", headers=farmer)
     farmer_acts = [a for a in await rows(app, ResponseAction) if a.action == "revoke_sessions"]
     assert len(farmer_acts) == 1                           # farmers' sessions are revoked
+
+
+async def test_benchmark_import_listing_and_csv(app, eng, client, sa_h, tmp_path):
+    runs = lambda loc, p50: {"location": loc, "host": {"description": "test host"}, "runs": [  # noqa: E731
+        {"purpose": "ids_http", "version": "v1", "samples": 1000, "latency_ms_p50": p50, "latency_ms_p95": p50 * 2, "accuracy": 0.97, "f1_macro": 0.96, "cpu_pct": 90, "ram_mb": 30},
+        {"purpose": "ids_flow", "version": "v1", "samples": 1000, "latency_ms_p50": p50 / 4, "latency_ms_p95": p50 / 2, "accuracy": 0.99, "f1_macro": 0.99, "cpu_pct": 95, "ram_mb": 31}]}
+    assert (await client.post("/security/benchmarks", headers=sa_h, json=runs("cloud", 0.1))).json() == {"imported": 2}
+    assert (await client.post("/security/benchmarks", headers=sa_h, json=runs("edge", 0.9))).status_code == 201
+    items = (await client.get("/security/benchmarks?purpose=ids", headers=sa_h)).json()["items"]
+    assert {(i["location"], i["model_purpose"]) for i in items} == {(l, p) for l in ("edge", "cloud") for p in ("ids_http", "ids_flow")}
+    edge = next(i for i in items if i["location"] == "edge" and i["model_purpose"] == "ids_http")
+    assert edge["latency_ms_p50"] == 0.9 and "test host" in edge["notes"]
+    csv_text = (await client.get("/security/benchmarks/export?purpose=ids", headers=sa_h)).text
+    assert csv_text.splitlines()[0].startswith("run_at,location,model_purpose") and len(csv_text.splitlines()) == 5
+    assert (await client.post("/security/benchmarks", headers=sa_h, json={"location": "moon", "runs": []})).status_code == 422
+    assert (await client.post("/security/benchmarks", headers=sa_h, json={"location": "edge", "runs": [{"purpose": "irrigation", "samples": 1, "latency_ms_p50": 1, "latency_ms_p95": 2}]})).status_code == 422  # no irrigation model registered here
+
+
+async def test_end_to_end_attack_to_report(app, eng, client, creds, helpers, sa_h):
+    """What the demo promises: attack -> detection -> case -> automatic actions -> evidence -> forensic report, from a non-loopback attacker."""
+    c = from_ip(app, "203.0.113.66")
+    for _ in range(5):
+        await c.post("/auth/login", json={"email": creds.farmer[0], "password": "wrong-password-1"})
+    await c.get("/crops?q=%27%20OR%201%3D1--")
+    await c.get("/crops?x=<script>alert(1)</script>")      # already blocked by now: 403, never reaches the app
+    cases = (await client.get("/security/cases", headers=sa_h)).json()["items"]
+    brute = next(x for x in cases if x["attack_type"] == "brute_force")
+    detail = (await client.get(f"/security/cases/{brute['id']}", headers=sa_h)).json()
+    assert {a["action"] for a in detail["actions"]} == {"lock_account", "block_ip"}
+    ev = (await client.get(f"/security/cases/{brute['id']}/evidence", headers=sa_h)).json()["items"]
+    assert {"db_log", "timeline"} <= {e["kind"] for e in ev}
+    rep = (await client.post(f"/security/cases/{brute['id']}/report", headers=sa_h)).json()
+    assert rep["content"]["conclusions"]["integrity"] == "all evidence verified" and rep["content"]["actions"]
+    pdf = await client.get(f"/security/reports/{rep['id']}/pdf", headers=sa_h)
+    assert pdf.content.startswith(b"%PDF")
+    assert (await client.get("/security/custody/verify-chain", headers=sa_h)).json()["valid"] is True
+    assert (await client.get("/security/audit-logs/verify-chain", headers=sa_h)).json()["valid"] is True

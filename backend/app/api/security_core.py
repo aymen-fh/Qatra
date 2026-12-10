@@ -1,10 +1,13 @@
 """Security core API (spec section 8, super_admin only): events, IDS detections, cases + response actions, blocked IPs, sessions, device trust,
 IDS models, settings, pentest reports. Evidence/forensics endpoints arrive in Phase 7. Every write is audit-logged by the middleware."""
+import csv
+import io
 import ipaddress
 import secrets
 import uuid
 from datetime import datetime, timedelta
 
+from fastapi.responses import Response
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -15,8 +18,9 @@ from app.core.security import hash_password
 from app.db.base import utcnow
 from app.ids import response
 from app.ids.labels import LABELS, SEV_ORDER
+from app.services.benchmarks import BenchmarkResult, ingest
 from app.ids.settings import DEFAULTS, load_settings, validate
-from app.models import (BlockedIP, CaseTimeline, Device, DeviceCredential, IdsDetection, LoginAttempt, MLModel, PentestReport, ResponseAction, SecurityCase,
+from app.models import (InferenceBenchmark, BlockedIP, CaseTimeline, Device, DeviceCredential, IdsDetection, LoginAttempt, MLModel, PentestReport, ResponseAction, SecurityCase,
                         SecurityEvent, SecuritySetting, TrainingJob, User)
 from app.models.identity import Session as UserSession
 
@@ -559,3 +563,46 @@ async def update_pentest(rid: uuid.UUID, body: PentestIn, db: AsyncSession = Dep
     r.findings = [f.model_dump() for f in body.findings]
     await db.commit()
     return _pt(r)
+
+
+# ---------------------------------------------------------------- benchmarks (edge vs cloud)
+_PURPOSES = {"ids": ("ids_http", "ids_flow"), "irrigation": ("irrigation",)}
+
+
+async def _bench_rows(db: AsyncSession, purpose: str):
+    q = (select(InferenceBenchmark, MLModel.purpose, MLModel.algorithm, MLModel.version).join(MLModel, MLModel.id == InferenceBenchmark.model_id)
+         .where(MLModel.purpose.in_(_PURPOSES[purpose])).order_by(InferenceBenchmark.run_at.desc()).limit(500))
+    return (await db.execute(q)).all()
+
+
+def _bench(b, purpose, algo, version) -> dict:
+    return {"id": b.id, "model_purpose": purpose, "algorithm": algo, "model_version": version, "location": b.location, "samples": b.samples, "latency_ms_p50": b.latency_ms_p50,
+            "latency_ms_p95": b.latency_ms_p95, "accuracy": b.accuracy, "f1_macro": b.f1_macro, "cpu_pct": b.cpu_pct, "ram_mb": b.ram_mb, "run_at": b.run_at, "notes": b.notes}
+
+
+@router.get("/benchmarks")
+async def benchmarks(purpose: str = Query(default="ids", pattern="^(ids|irrigation)$"), db: AsyncSession = Depends(get_db)):
+    return {"items": [_bench(*r) for r in await _bench_rows(db, purpose)]}
+
+
+@router.get("/benchmarks/export")
+async def benchmarks_csv(purpose: str = Query(default="ids", pattern="^(ids|irrigation)$"), db: AsyncSession = Depends(get_db)):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    cols = ["run_at", "location", "model_purpose", "algorithm", "model_version", "samples", "latency_ms_p50", "latency_ms_p95", "accuracy", "f1_macro", "cpu_pct", "ram_mb", "notes"]
+    w.writerow(cols)
+    for r in await _bench_rows(db, purpose):
+        d = _bench(*r)
+        w.writerow([d[c] for c in cols])
+    return Response(buf.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="benchmarks_{purpose}.csv"'})
+
+
+@router.post("/benchmarks", status_code=201)
+async def import_benchmark(body: BenchmarkResult, db: AsyncSession = Depends(get_db)):
+    """Imports the JSON produced by ml/benchmarks/run_benchmark.py (run it on the gateway for edge, on the server for cloud)."""
+    try:
+        rows = await ingest(db, body)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    await db.commit()
+    return {"imported": len(rows)}

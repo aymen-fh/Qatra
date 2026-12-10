@@ -1,5 +1,6 @@
 import { Badge, Button, Card, Confirm, ErrorState, Num, Spinner, Table, fmtDateTime } from "@qatra/ui";
 import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ATTACK_AR, api, useAct, useGet } from "../lib";
 
 function Confusion({ cm }: { cm: { labels: string[]; matrix: number[][] } }) {
@@ -33,6 +34,31 @@ function ModelCard({ m, onActivate }: { m: any; onActivate: (m: any) => void }) 
   );
 }
 
+const MODEL_AR: Record<string, string> = { ids_http: "نموذج HTTP", ids_flow: "نموذج الشبكة" };
+
+function Benchmarks() {
+  const r = useGet<{ items: any[] }>([], "/security/benchmarks", { purpose: "ids" });
+  const items = r.data?.items ?? [];
+  // latest run per (model, location)
+  const latest = new Map<string, any>();
+  for (const b of items) if (!latest.has(`${b.model_purpose}|${b.location}`)) latest.set(`${b.model_purpose}|${b.location}`, b);
+  const chart = Object.keys(MODEL_AR).map((p) => ({ name: MODEL_AR[p], "السحابة": latest.get(`${p}|cloud`)?.latency_ms_p50 ?? null, "البوابة": latest.get(`${p}|edge`)?.latency_ms_p50 ?? null }));
+  const hasEdge = [...latest.values()].some((b) => b.location === "edge");
+  return (
+    <Card title="مقارنة الأداء: البوابة مقابل السحابة" actions={<Button variant="outline" onClick={() => api.download("/security/benchmarks/export?purpose=ids", "ids_benchmarks.csv")}>تصدير CSV</Button>}>
+      {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : items.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">لا توجد نتائج بعد. شغّل <code dir="ltr">ml/benchmarks/run_benchmark.py</code> ثم استورد الملف.</p> : (<>
+        <div className="h-52" dir="ltr"><ResponsiveContainer><BarChart data={chart}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="name" fontSize={11} /><YAxis fontSize={11} unit=" ms" /><Tooltip /><Legend />
+          <Bar dataKey="السحابة" fill="#0ea5e9" radius={[6, 6, 0, 0]} /><Bar dataKey="البوابة" fill="#16a34a" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div>
+        {!hasEdge && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">لا توجد نتائج من البوابة (Banana Pi) بعد — يلزم تشغيل السكربت على الجهاز نفسه واستيراد النتيجة.</p>}
+        <Table rows={[...latest.values()]} rowKey={(b) => b.id} cols={[
+          { header: "النموذج", cell: (b) => MODEL_AR[b.model_purpose] ?? b.model_purpose }, { header: "الموقع", cell: (b) => (b.location === "edge" ? "البوابة" : "السحابة") },
+          { header: "p50 (ms)", cell: (b) => <Num>{b.latency_ms_p50}</Num> }, { header: "p95 (ms)", cell: (b) => <Num>{b.latency_ms_p95}</Num> }, { header: "F1", cell: (b) => <Num>{b.f1_macro ?? "—"}</Num> },
+          { header: "CPU %", cell: (b) => <Num>{b.cpu_pct ?? "—"}</Num> }, { header: "RAM (MB)", cell: (b) => <Num>{b.ram_mb ?? "—"}</Num> }, { header: "ملاحظات", cell: (b) => <span className="text-xs">{b.notes}</span> }]} />
+      </>)}
+    </Card>
+  );
+}
+
 export default function Models() {
   const r = useGet<{ models: any[]; jobs: any[] }>([], "/security/models/ids");
   const [act, setAct] = useState<any>(null);
@@ -47,7 +73,7 @@ export default function Models() {
       {r.data.models.length === 0 && <p className="text-sm text-slate-500">لا توجد نماذج مسجّلة. سجّلها بـ <code dir="ltr">make register-ids</code>.</p>}
       <div className="grid gap-4 xl:grid-cols-2">{r.data.models.map((m) => <ModelCard key={m.id} m={m} onActivate={setAct} />)}</div>
       {r.data.jobs.length > 0 && <Card title="مهام التدريب"><Table rows={r.data.jobs} rowKey={(j) => j.id} cols={[{ header: "النموذج", cell: (j) => j.purpose }, { header: "الحالة", cell: (j) => j.status }]} /></Card>}
-      <p className="text-xs text-slate-500">مقارنة الأداء بين البوابة والسحابة (benchmarks) ستُضاف في مرحلة الاختبارات والتقوية.</p>
+      <Benchmarks />
       {act && <Confirm title="تفعيل النموذج" text={`سيحلّ ${act.algorithm} ${act.version} محل النموذج المفعّل حالياً ويُتحقق من هاشه عند التحميل.`} busy={activate.isPending} onConfirm={() => activate.mutate(act)} onClose={() => setAct(null)} />}
     </div>
   );

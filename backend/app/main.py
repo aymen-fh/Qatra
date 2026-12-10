@@ -66,7 +66,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         body_text = None
         ctype = request.headers.get("content-type", "")
         if request.method in WRITE and ("json" in ctype or "text" in ctype or "form" in ctype):
-            body_text = (await request.body())[:2000].decode("utf-8", "replace")  # Starlette replays the cached body to the endpoint
+            raw = await request.body()  # Starlette replays the cached body to the endpoint
+            if len(raw) > s.max_body_bytes:  # chunked uploads carry no Content-Length: enforce the cap on what actually arrived
+                return JSONResponse({"detail": "payload_too_large"}, status_code=413)
+            body_text = raw[:2000].decode("utf-8", "replace")
         response = await call_next(request)
         if path.startswith("/api"):
             claims = app.state.jwt.decode_unverified_claims(request.headers.get("authorization", "")[7:]) if request.headers.get("authorization", "").startswith("Bearer ") else None

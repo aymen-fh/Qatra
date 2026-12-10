@@ -74,3 +74,27 @@ async def test_crops_catalog_visible_to_any_authenticated_user(client, creds, he
     t = await helpers.login(client, creds.farmer)
     crops = (await client.get("/crops", headers=helpers.auth(t))).json()
     assert len(crops) == 2 and {c["code"] for c in crops} == {"tomato", "potato"} and any(c["code"] == "tomato" and c["name_ar"] == "طماطم" for c in crops)
+
+
+PUBLIC = {("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/refresh"), ("POST", "/api/v1/auth/password/forgot"), ("POST", "/api/v1/auth/password/reset"), ("GET", "/api/v1/health")}
+
+
+def test_every_route_has_an_explicit_authentication_dependency(app):
+    """Spec section 8: every endpoint has an explicit role dependency. Public auth endpoints are listed; /edge/* authenticates the gateway (mTLS proxy
+    headers + gateway lookup) with its own dependency; /ws authenticates the token itself."""
+    from fastapi.routing import APIRoute
+
+    def deps(d):
+        for s in d.dependencies:
+            yield s.call
+            yield from deps(s)
+
+    missing = []
+    for r in app.routes:
+        if not isinstance(r, APIRoute) or not r.path.startswith("/api/v1"):
+            continue
+        names = {getattr(c, "__name__", "") for c in deps(r.dependant)}
+        ok = bool({"dep", "get_principal", "get_gateway", "get_mfa_or_access_user"} & names)
+        if not ok and not any((m, r.path) in PUBLIC for m in r.methods):
+            missing.append((sorted(r.methods), r.path))
+    assert not missing, missing
