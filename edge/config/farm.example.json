@@ -76,7 +76,8 @@
   "pump": {
     "device_id": "qatra-pump-1",
     "flow_rate_lpm": 2.0,
-    "max_runtime_min": 5
+    "max_runtime_min": 5,
+    "tank_calib": {"empty_raw": 100, "full_raw": 1700}
   },
   "lat": 32.887,
   "lng": 13.191,

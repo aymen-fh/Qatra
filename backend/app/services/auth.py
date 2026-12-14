@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.phone import normalize_phone
 from app.core.security import JWTManager, SecretBox, hash_password, new_opaque_token, password_policy_errors, sha256_hex, verify_password
 from app.db.base import utcnow
 from app.models.identity import LoginAttempt, PasswordReset, Session, User
@@ -62,16 +63,44 @@ class AuthService:
         user.failed_login_count, user.locked_until = 0, None
         user.last_login_at, user.last_login_ip = utcnow(), self.ip
         sess, refresh = await self._new_session(user)
-        await self._attempt(user.email, user, True)
+        await self._attempt(user.email or user.phone or "", user, True)
         if user.role in PRIVILEGED:
             await audit.record(self.db, actor_id=user.id, actor_role=user.role, action="auth.login", entity="users",
                                entity_id=str(user.id), ip=self.ip, user_agent=self.ua)
         return self._pair(user, sess, refresh)
 
+    # ---------- self sign-up (farmers, by phone) ----------
+    async def register(self, full_name: str, phone: str, password: str) -> dict:
+        """A farmer creates their own account with a phone number. The role is always farmer (never from the request);
+        admin roles are still created only by the super admin. No SMS check yet (no SMS provider): see ASSUMPTIONS #66."""
+        since = utcnow() - timedelta(hours=1)
+        recent = (await self.db.execute(select(func.count()).select_from(LoginAttempt).where(
+            LoginAttempt.ip == self.ip, LoginAttempt.failure_reason == "register", LoginAttempt.created_at >= since))).scalar_one()
+        if self.ip and recent >= self.s.register_per_ip_hour:
+            raise HTTPException(429, "too_many_signups")
+        norm = normalize_phone(phone)
+        if norm is None:
+            raise HTTPException(422, "invalid_phone")
+        self._check_policy(password)
+        if (await self.db.execute(select(User.id).where(User.phone == norm))).first():
+            raise HTTPException(409, "phone_exists")
+        user = User(full_name=full_name.strip(), email=None, phone=norm, role="farmer", password_hash=hash_password(password))
+        self.db.add(user)
+        await self.db.flush()
+        self.db.add(LoginAttempt(email_tried=norm, user_id=user.id, ip=self.ip, user_agent=(self.ua or "")[:400] or None, success=True, failure_reason="register"))
+        await log_event(self.db, source="auth", event_type="account_registered", severity="info", ip=self.ip, user_id=user.id, raw={"phone_tail": norm[-3:]})
+        await self.db.commit()
+        return await self._complete(user)
+
     # ---------- login / MFA ----------
-    async def login(self, email: str, password: str) -> dict:
-        email = email.strip().lower()
-        user = (await self.db.execute(select(User).where(func.lower(User.email) == email, User.deleted_at.is_(None)))).scalar_one_or_none()
+    async def login(self, email: str | None, password: str, phone: str | None = None) -> dict:
+        if phone is not None:  # farmers (mobile app) sign in with their phone number
+            email = normalize_phone(phone) or phone.strip()[:40]
+            cond = User.phone == email
+        else:
+            email = (email or "").strip().lower()
+            cond = func.lower(User.email) == email
+        user = (await self.db.execute(select(User).where(cond, User.deleted_at.is_(None)))).scalar_one_or_none()
         pw_ok = verify_password(password, user.password_hash if user else None)  # constant work either way
         if user is None:
             await self._fail(email, None, "unknown_user")
@@ -93,7 +122,7 @@ class AuthService:
         if user.locked_until and user.locked_until > utcnow():
             raise GENERIC
         if not pyotp.TOTP(self.box.decrypt(user.mfa_secret_encrypted)).verify(code, valid_window=1):
-            await self._fail(user.email, user, "mfa_invalid")
+            await self._fail(user.email or user.phone or "", user, "mfa_invalid")
         return await self._complete(user)
 
     async def _user_from_mfa_token(self, token: str) -> User:
@@ -112,7 +141,7 @@ class AuthService:
         secret = pyotp.random_base32()
         user.mfa_secret_encrypted = self.box.encrypt(secret)
         await self.db.commit()
-        return {"secret": secret, "otpauth_uri": pyotp.TOTP(secret).provisioning_uri(user.email, issuer_name="Qatra")}
+        return {"secret": secret, "otpauth_uri": pyotp.TOTP(secret).provisioning_uri(user.email or user.phone or str(user.id), issuer_name="Qatra")}
 
     async def mfa_enable(self, user: User, code: str) -> None:
         if not user.mfa_secret_encrypted:

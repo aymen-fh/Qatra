@@ -14,10 +14,12 @@ from qatra_edge.db import EdgeDB
 from qatra_edge.features import CLIMATE, FEATURES, FeatureInput, build_features
 from qatra_edge.forecast import IrrigationModel, decide, hours_to_threshold, rule_forecast
 from qatra_edge.irrigation import IrrigationController, IrrigationRefused
+from qatra_edge.weather import WeatherService
 
 WINDOWS = ((5, 8), (18, 21))      # preferred local hours: early morning and evening (less evaporation)
 LEAD_H = 0.25                      # start at least 15 min before the predicted crossing
 RENOTIFY_S = 6 * 3600
+RAIN_OVERRIDE_PTS = 5.0            # moisture this many points under the critical level: water anyway, even if rain is forecast
 
 
 def ar_hours(h: float) -> str:
@@ -41,6 +43,7 @@ def pick_start(now: datetime, cross: datetime) -> datetime:
 class DecisionEngine:
     def __init__(self, cfg: EdgeConfig, db: EdgeDB, irrigation: IrrigationController, model: IrrigationModel | None = None, clock=time.time):
         self.cfg, self.db, self.irr, self.model, self.now = cfg, db, irrigation, model, clock
+        self.weather: WeatherService | None = WeatherService(clock=clock) if cfg.weather_enabled else None
         self._notified: dict[tuple[str, str], float] = {}
         self._alerted: dict[tuple[str, str], float] = {}
 
@@ -164,11 +167,20 @@ class DecisionEngine:
                 res["reason"] = "cooldown"
             else:
                 res["action"] = "irrigate"
+        rain = self.weather.rain_expected(self.cfg.rain_horizon_h, self.cfg.rain_min_mm) if self.weather else None
+        res["rain_expected"] = rain
+        if res["action"] == "irrigate" and rain and th >= crit - RAIN_OVERRIDE_PTS:   # a critically dry zone is still watered
+            res["action"], res["reason"] = "none", "rain_expected"
+            if self._once(self._notified, zid, "rain_hold"):
+                self._notify(z, "irrigation_skipped_rain", f"🌧️ تم تأجيل ري المنطقة \"{z['name']}\": يُتوقع مطر (~{rain['mm']} ملم) خلال {ar_hours(max(rain['starts_in_h'], 0.5))}.",
+                             f"Irrigation of \"{z['name']}\" postponed: ~{rain['mm']} mm of rain expected within {rain['starts_in_h']} h.")
         return res
 
     # ---------- one decision cycle ----------
     async def tick(self) -> list[dict]:
         results = []
+        if self.weather:
+            await self.weather.refresh(float(self.db.cfg("lat", "32.9")), float(self.db.cfg("lng", "13.2")))
         for z in self.db.q("SELECT * FROM zones"):
             r = self.evaluate(z)
             results.append(r)

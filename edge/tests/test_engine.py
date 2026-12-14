@@ -209,3 +209,52 @@ async def test_tampered_model_file_is_refused_and_logged(trained, tmp_path):
     feed(e, soil=((60, 52.0), (0, 50.0)))
     assert next(x for x in await e.engine.tick() if x["zone_id"] == "zone-1")["decision"] == "immediate"  # still irrigates by FAO rules
     await e.irrigation.emergency_stop()
+
+
+def _rain_service(edge, mm, prob=80, hours_ahead=2):
+    from qatra_edge.weather import WeatherService
+
+    async def fetch(lat, lng):
+        base = int(NOW // 3600) * 3600
+        return {"hourly": {"time": [base + i * 3600 for i in range(24)], "precipitation": [mm if i == hours_ahead else 0 for i in range(24)],
+                           "precipitation_probability": [prob] * 24}}
+    edge.engine.weather = WeatherService(fetch, clock=lambda: NOW)
+
+
+async def test_rain_expected_holds_automatic_irrigation_and_notifies_once(eng):
+    feed(eng, soil=((60, 56.0), (0, 55.0)))      # below critical (~60) but not critically dry
+    _rain_service(eng, mm=4.0)
+    r = next(x for x in await eng.engine.tick() if x["zone_id"] == "zone-1")
+    assert r["decision"] == "immediate" and r["action"] == "none" and r["reason"] == "rain_expected" and r["rain_expected"]["mm"] == 4.0
+    assert eng.db.one("SELECT * FROM irrigation_events WHERE zone_id='zone-1'") is None
+    notes = [json.loads(x["payload"]) for x in eng.db.q("SELECT payload FROM sync_outbox WHERE tbl='notifications'")]
+    assert sum(n["kind"] == "irrigation_skipped_rain" for n in notes) == 1 and any("🌧️" in n["body_ar"] for n in notes)
+    await eng.engine.tick()
+    notes = [json.loads(x["payload"]) for x in eng.db.q("SELECT payload FROM sync_outbox WHERE tbl='notifications'")]
+    assert sum(n["kind"] == "irrigation_skipped_rain" for n in notes) == 1
+
+
+async def test_critically_dry_zone_is_watered_even_if_rain_is_forecast(eng):
+    feed(eng, soil=((60, 52.0), (0, 50.0)))      # 10 points under critical
+    _rain_service(eng, mm=4.0)
+    r = next(x for x in await eng.engine.tick() if x["zone_id"] == "zone-1")
+    assert r["action"] == "irrigate"
+    await asyncio.sleep(0.1)
+    await eng.irrigation.emergency_stop()
+
+
+async def test_light_unlikely_or_failed_forecast_does_not_hold_irrigation(eng):
+    from qatra_edge.weather import WeatherService
+    feed(eng, soil=((60, 56.0), (0, 55.0)))
+    for mm, prob in ((0.3, 90), (5.0, 20)):      # drizzle / unlikely rain
+        _rain_service(eng, mm=mm, prob=prob)
+        await eng.engine.weather.refresh(32.9, 13.2)
+        r = eng.engine.evaluate(zone(eng))
+        assert r["rain_expected"] is None and r["action"] == "irrigate"
+    async def boom(lat, lng):
+        raise OSError("offline")
+    eng.engine.weather = WeatherService(boom, clock=lambda: NOW)
+    r = next(x for x in await eng.engine.tick() if x["zone_id"] == "zone-1")
+    assert r["action"] == "irrigate" and eng.engine.weather.last_error.startswith("OSError")
+    await asyncio.sleep(0.1)
+    await eng.irrigation.emergency_stop()

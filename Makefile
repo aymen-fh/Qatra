@@ -1,11 +1,13 @@
 PY=backend/.venv/bin/python
-.PHONY: secrets venv seed test run up-cloud
+.PHONY: demo secrets venv seed test run up-cloud
 venv:
 	cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 secrets:
 	$(PY) scripts/gen_dev_secrets.py
 seed:
 	cd backend && .venv/bin/python -m app.seed --create-tables
+demo:  ## DEMO data for a presentation (replaces the demo farmer's readings/history/notifications); keeps readings fresh
+	cd backend && .venv/bin/python -m app.demo_data --yes --live
 test:
 	cd backend && .venv/bin/python -m pytest -q
 run:

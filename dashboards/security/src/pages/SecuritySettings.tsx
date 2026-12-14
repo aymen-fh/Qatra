@@ -24,7 +24,7 @@ export default function SecuritySettings() {
   const playbooks = Object.keys(r.data.defaults).filter((k) => k.startsWith("playbook."));
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-xl font-extrabold">إعدادات الأمن</h1><Button disabled={save.isPending} onClick={() => save.mutate()}>حفظ التغييرات</Button></div>
+      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="الحوكمة">إعدادات الأمن</h1><Button disabled={save.isPending} onClick={() => save.mutate()}>حفظ التغييرات</Button></div>
       <Card title="العتبات والمدد"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {Object.entries(NUM_LABELS).map(([k, label]) => <Field key={k} label={label}><Input dir="ltr" inputMode="decimal" value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value === "" ? "" : Number(e.target.value) })} /></Field>)}
         <Field label="أدنى خطورة للإشعار"><Select value={v.notify_min_severity ?? "high"} onChange={(e) => setV({ ...v, notify_min_severity: e.target.value })}>{["low", "medium", "high", "critical"].map((s) => <option key={s} value={s}>{SEV_AR[s]}</option>)}</Select></Field></div></Card>

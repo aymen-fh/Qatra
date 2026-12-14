@@ -1,0 +1,15 @@
+/* Admin dashboard colours: the farmer app's greens (Figma Make design). Structure lives in @qatra/ui/src/design.css. */
+:root {
+  --bg: #f3f7f5; --surface: #ffffff; --surface-soft: #f7faf8; --ink: #17251f; --muted: #687770; --line: #e3eae6;
+  --green: #16845b; --green-dark: #0d6847; --green-soft: #e6f5ee; --blue: #2877d4; --blue-soft: #eaf3fc; --amber: #d58b13; --amber-soft: #fff4dc;
+  --red: #d74747; --red-soft: #feecec; --purple: #7259c7; --purple-soft: #f0edfb; --sidebar: #10231d; --sidebar-muted: #8fa69e;
+  --brand: #16845b; --brand-dark: #0d6847; --brand-soft: #e6f5ee; --brand-shadow: rgba(22, 132, 91, .25);
+  --side-glow: #1b4436; --side-active: rgba(43, 177, 118, .16); --side-accent: #2db779; --side-accent-soft: #7de2ae; --side-faint: #6f8d82;
+  --side-avatar: #21503f; --side-avatar-ink: #dff7eb; --mark-a: #32bd7d; --mark-b: #158258;
+  --shadow: 0 1px 2px rgba(21, 53, 41, .03), 0 8px 28px rgba(26, 62, 48, .055); --header: rgba(255, 255, 255, .92);
+}
+.dark {
+  --bg: #0d1914; --surface: #15271f; --surface-soft: #1c3027; --ink: #edf5f0; --muted: #9ab4a6; --line: #30483b;
+  --green: #3fbf88; --green-dark: #83dcaf; --green-soft: #173e2d; --blue: #8bc1ff; --blue-soft: #193851; --amber: #f0c16b; --amber-soft: #3d311b;
+  --red: #ffabab; --red-soft: #452727; --purple: #c0aff2; --purple-soft: #302945; --brand: #3fbf88; --brand-dark: #83dcaf; --brand-soft: #173e2d; --shadow: none; --header: rgba(21, 39, 31, .92);
+}

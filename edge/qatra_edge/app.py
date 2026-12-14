@@ -41,6 +41,7 @@ class Edge:
         self.pump = PumpClient(cfg, self.db, self.bus, self.valves, pump_id)
         self.ingest = Ingest(cfg, self.db, self.bus)
         self.irrigation = IrrigationController(cfg, self.db, self.valves, self.pump)
+        self.irrigation.tank_level = self.ingest.tank_level
         if cfg.crops_file and Path(cfg.crops_file).exists():
             self.db.load_crops_file(cfg.crops_file)
         self.model = self._load_model()
@@ -99,7 +100,7 @@ class Edge:
                     self.sim_nodes.append(SimSensorNode(self.cfg, self.bus, self.world, d["id"], d["zone_id"], c.get("dry_raw", 3200), c.get("wet_raw", 1400), interval_s=5))
             if run_sim_loops:
                 self._tasks.append(asyncio.create_task(self.engine.run_forever()))
-                self._tasks += [asyncio.create_task(n.run()) for n in self.sim_nodes] + [asyncio.create_task(self._world_loop())]
+                self._tasks += [asyncio.create_task(n.run()) for n in self.sim_nodes] + [asyncio.create_task(self._world_loop()), asyncio.create_task(self.sim_pump.run_tank())]
 
     async def _world_loop(self) -> None:
         while True:

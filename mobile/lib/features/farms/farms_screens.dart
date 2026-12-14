@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/top_bar.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
@@ -22,7 +23,7 @@ class FarmsScreen extends ConsumerWidget {
     final farms = ref.watch(farmsProvider);
     final current = ref.watch(currentFarmProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(t.farms), actions: [IconButton(onPressed: () => context.push('/farms/new'), icon: const Icon(Icons.add_circle_outline_rounded), tooltip: t.addFarm)]),
+      appBar: qAppBar(context, title: t.farms, actions: [IconButton(onPressed: () => context.push('/farms/new'), icon: const Icon(Icons.add_circle_outline_rounded), tooltip: t.addFarm)]),
       body: farms.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorState(message: ApiException.from(e).message(t), onRetry: () => ref.read(farmsProvider.notifier).refresh()),
@@ -92,7 +93,7 @@ class FarmDetailScreen extends ConsumerWidget {
     final farm = ref.watch(farmsProvider).valueOrNull?.where((f) => f.id == farmId).firstOrNull;
     final zones = ref.watch(zonesProvider(farmId));
     return Scaffold(
-      appBar: AppBar(title: Text(farm?.name ?? t.farmDetails), actions: [
+      appBar: qAppBar(context, title: farm?.name ?? t.farmDetails, actions: [
         if (farm != null)
           PopupMenuButton<String>(onSelected: (v) async {
             if (v == 'edit') context.push('/farms/$farmId/edit');
@@ -175,7 +176,7 @@ class _FarmFormScreenState extends ConsumerState<FarmFormScreen> {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final soils = ref.watch(soilTypesProvider).valueOrNull ?? const <SoilType>[];
     return Scaffold(
-      appBar: AppBar(title: Text(widget.farmId == null ? t.addFarm : t.editFarm)),
+      appBar: qAppBar(context, title: widget.farmId == null ? t.addFarm : t.editFarm),
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [

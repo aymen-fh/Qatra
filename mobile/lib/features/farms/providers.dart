@@ -62,7 +62,7 @@ final currentFarmProvider = Provider<Farm?>((ref) {
 final cropsProvider = FutureProvider<List<Crop>>((ref) async {
   final cache = ref.read(cacheProvider);
   try {
-    final r = await ref.read(dioProvider).get('/crops');
+    final r = await ref.read(dioProvider).get('/crops', queryParameters: {'all': true});
     await cache.write('crops', r.data);
     return [for (final c in asList(r.data)) Crop.fromJson(asMap(c))];
   } catch (e) {
@@ -208,7 +208,8 @@ class NotificationsNotifier extends AsyncNotifier<({List<NotificationItem> items
           alerts = await ref.read(apiProvider).alerts(farm.id);
         } catch (_) {/* alerts are additive; notifications alone are fine */}
       }
-      final merged = [...r0.items, ...alerts]..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
+      final told = {for (final n in r0.items) if (n.alertId != null) 'alert:${n.alertId}'}; // already shown through its notification
+      final merged = [...r0.items, ...alerts.where((a) => !told.contains(a.id))]..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
       final r = (items: merged, unread: r0.unread);
       await cache.write('notifications', [for (final n in r.items) {'id': n.id, 'title_ar': n.titleAr, 'body_ar': n.bodyAr, 'title_en': n.titleEn, 'body_en': n.bodyEn, 'created_at': n.createdAt?.toUtc().toIso8601String(), 'read_at': n.readAt?.toUtc().toIso8601String(), 'data': n.data}]);
       return r;

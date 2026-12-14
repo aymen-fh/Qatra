@@ -85,7 +85,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get secureNote => 'Data via secure Backend API';
 
   @override
-  String get errInvalidCredentials => 'Incorrect email or password.';
+  String get errInvalidCredentials => 'Incorrect phone number or password.';
 
   @override
   String get errLocked =>
@@ -691,4 +691,225 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nextIrrigation => 'Next irrigation';
+
+  @override
+  String get helpDidntUnderstand => 'Didn\'t understand? Explain';
+
+  @override
+  String get helpTitle => 'Notification explained';
+
+  @override
+  String get helpWhatHappened => 'What happened?';
+
+  @override
+  String get helpWhatToDo => 'What should I do?';
+
+  @override
+  String get helpUnderstood => 'Got it, thanks';
+
+  @override
+  String get helpStillNot => 'I still don\'t understand';
+
+  @override
+  String get helpAskTitle => 'Ask in your own words';
+
+  @override
+  String get helpAskHint => 'Type your question...';
+
+  @override
+  String get helpAskSend => 'Ask';
+
+  @override
+  String get helpQuick1 => 'Is it dangerous?';
+
+  @override
+  String get helpQuick2 => 'What should I do?';
+
+  @override
+  String get helpQuick3 => 'What does it mean?';
+
+  @override
+  String get helpAnswer => 'Answer';
+
+  @override
+  String get helpAiNote => 'Answer from the smart assistant';
+
+  @override
+  String get helpNoAnswer =>
+      'I could not answer that with confidence. Please contact the admin.';
+
+  @override
+  String get helpContactAdmin => 'Contact the admin';
+
+  @override
+  String get helpAdminNotified =>
+      'The admin has been notified and will contact you soon.';
+
+  @override
+  String get helpFailed => 'Could not load the explanation, please try again.';
+
+  @override
+  String get irrigationOnlyHere =>
+      'All irrigation control is on this page only';
+
+  @override
+  String get modeHelpShort => 'How does irrigation work in this zone?';
+
+  @override
+  String get helpContactHint =>
+      'No problem. The admin is the best person to help you now: tap the button and they will contact you.';
+
+  @override
+  String get flowTitle => 'Flow diagram';
+
+  @override
+  String get flowHint =>
+      'Tap valve numbers to control them; you can pick more than one';
+
+  @override
+  String get addPathCrop => 'Add irrigation path & crop';
+
+  @override
+  String valveNumber(int n) {
+    return 'Valve $n';
+  }
+
+  @override
+  String get flowNoCrop => 'No crop';
+
+  @override
+  String get flowDetails => 'Zone details';
+
+  @override
+  String get flowRunning => 'Irrigating now';
+
+  @override
+  String get flowClosed => 'Valve closed';
+
+  @override
+  String get seasonChecking => 'Checking planting season…';
+
+  @override
+  String get seasonWarnTitle => 'Not a good time to plant';
+
+  @override
+  String get plantAnyway => 'Plant anyway';
+
+  @override
+  String get chooseOtherDate => 'Change date';
+
+  @override
+  String get plantingDateToday => 'Planting date (default today)';
+
+  @override
+  String get cropNotEnabled => 'Not enabled yet — the admin turns it on';
+
+  @override
+  String get waterTank => 'Water tank';
+
+  @override
+  String get tankOk => 'Level is good';
+
+  @override
+  String get tankLow => 'Level is low';
+
+  @override
+  String get tankEmpty => 'Tank almost empty';
+
+  @override
+  String get tankStale => 'No recent sensor reading';
+
+  @override
+  String get tankUnknown => 'No reading yet';
+
+  @override
+  String get tankSensorNote =>
+      'From the water-level sensor, updates automatically';
+
+  @override
+  String valvesSelected(int n) {
+    return '$n valves selected';
+  }
+
+  @override
+  String get startSelected => 'Start irrigation for selected';
+
+  @override
+  String get stopRunning => 'Stop running';
+
+  @override
+  String get multiIrrigationTitle => 'Irrigate several valves together';
+
+  @override
+  String get sharedPumpNote =>
+      'There is one pump, so its flow is shared between the open valves; each zone may get less water than usual.';
+
+  @override
+  String multiSent(int n) {
+    return 'Irrigation sent for $n valves';
+  }
+
+  @override
+  String multiPartial(int n, String why) {
+    return '$n valve(s) could not start: $why';
+  }
+
+  @override
+  String get phoneNumber => 'Phone number';
+
+  @override
+  String get phoneHint => 'e.g. 0912345678';
+
+  @override
+  String get invalidPhone => 'Enter a valid phone number (e.g. 0912345678)';
+
+  @override
+  String get noAccount => 'No account?';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get haveAccount => 'Already have an account?';
+
+  @override
+  String get signupTitle => 'Create a new account';
+
+  @override
+  String get signupSubtitle =>
+      'Sign up with your phone number to start managing your farm.';
+
+  @override
+  String get fullName => 'Full name';
+
+  @override
+  String get nameRequired => 'Enter your name';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get passwordsDontMatch => 'Passwords do not match';
+
+  @override
+  String get passwordRules =>
+      'At least 10 characters, with an uppercase letter, a lowercase letter and a digit';
+
+  @override
+  String get weakPassword =>
+      'Weak password: at least 10 characters, with upper and lower case letters and a digit';
+
+  @override
+  String get phoneExists =>
+      'This number is already registered. Sign in instead.';
+
+  @override
+  String get tooManySignups => 'Too many sign-ups. Try again in an hour.';
+
+  @override
+  String get forgotByPhone =>
+      'Password recovery by SMS is not available yet. Contact the system administrator to reset it for you.';
+
+  @override
+  String get skipLogin => 'Skip sign-in (testing only)';
 }

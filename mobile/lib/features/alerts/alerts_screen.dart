@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/top_bar.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/ui/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../farms/providers.dart';
+import 'help_sheet.dart';
 
 /// Tab "التنبيهات": irrigation + security notifications with category filter; tapping marks it read and deep-links to its zone.
 class AlertsScreen extends ConsumerStatefulWidget {
@@ -26,8 +28,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final n = ref.watch(notificationsProvider);
     final farm = ref.watch(currentFarmProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(t.alertCenter), actions: [
-        if ((n.valueOrNull?.unread ?? 0) > 0) TextButton.icon(onPressed: () => ref.read(notificationsProvider.notifier).markAllRead(), icon: const Icon(Icons.done_all_rounded), label: Text(t.markAllRead))
+      appBar: qAppBar(context, title: t.alertCenter, actions: [
+        if ((n.valueOrNull?.unread ?? 0) > 0) IconButton(key: const Key('mark-all-read'), tooltip: t.markAllRead, onPressed: () => ref.read(notificationsProvider.notifier).markAllRead(), icon: const Icon(Icons.done_all_rounded))
         else if (n.hasValue) Padding(padding: const EdgeInsetsDirectional.only(end: 16), child: Pill(t.allRead, tone: Tone.gray)),
       ]),
       body: n.when(
@@ -76,6 +78,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                                 const SizedBox(height: 2),
                                 Text(x.body(ar), style: TextStyle(color: context.tones.muted, height: 1.4)),
                                 if (x.createdAt != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${fmtDay(x.createdAt!, ar)} · ${fmtTime(x.createdAt!)}', style: TextStyle(color: context.tones.muted, fontSize: 12))),
+                                Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap), onPressed: () => showHelpSheet(context, x), icon: const Icon(Icons.help_outline_rounded, size: 18), label: Text(t.helpDidntUnderstand))),
                               ])),
                             ]),
                           );

@@ -19,6 +19,20 @@ struct Cfg { String ssid, wpass, host, devId, mqttPass, farm; uint16_t port = 88
 static bool pumpOn = false, manual = false;
 static uint32_t deadlineMs = 0, lastHeartbeat = 0, wifiBackoff = 1000, lastWifiTry = 0;
 static String nonces[16]; static uint8_t nonceIdx = 0;
+static uint32_t tankSeq = 0, lastTankMs = 0;
+
+// Water level sensor (analog module) in the tank. Powered only while measuring: the exposed traces corrode under constant DC.
+static int readTankRaw() {
+  digitalWrite(PIN_TANK_PWR, HIGH); delay(20);
+  uint32_t sum = 0; for (int i = 0; i < 16; i++) { sum += analogRead(PIN_TANK_ADC); delay(2); }
+  digitalWrite(PIN_TANK_PWR, LOW);
+  return (int)(sum / 16);
+}
+static void publishTank() {
+  if (!mqtt.connected() || time(nullptr) <= 1700000000) return;
+  JsonDocument d; d["seq"] = ++tankSeq; d["ts"] = (double)time(nullptr); d["tank_raw"] = readTankRaw(); d["rssi"] = WiFi.RSSI(); d["fw"] = FW_VERSION;
+  String o; serializeJson(d, o); mqtt.publish(topic("dev", "telemetry").c_str(), o.c_str());  // the gateway converts raw -> % with the empty/full calibration
+}
 
 static inline void relayWrite(bool on) { digitalWrite(PIN_RELAY, (on ^ RELAY_ACTIVE_LOW) ? HIGH : LOW); }
 static String topic(const char* grp, const char* leaf) { return "qatra/" + cfg.farm + "/" + grp + "/" + cfg.devId + "/" + leaf; }
@@ -102,6 +116,7 @@ static void connectLoop() {
 void setup() {
   pinMode(PIN_RELAY, OUTPUT); relayWrite(false);   // FIRST thing at boot/reset: pump OFF
   pinMode(PIN_LED, OUTPUT); pinMode(PIN_BUTTON, INPUT_PULLUP);
+  pinMode(PIN_TANK_PWR, OUTPUT); digitalWrite(PIN_TANK_PWR, LOW);
   Serial.begin(115200); loadCfg();
   tls.setCACert(ca_start); mqtt.setServer(cfg.host.c_str(), cfg.port); mqtt.setCallback(onMessage); mqtt.setBufferSize(512);
   WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true);
@@ -124,5 +139,6 @@ void loop() {
     lastDeb = millis(); lastBtn = b;
     if (b == LOW) { if (pumpOn) { setPump(false); manual = false; } else { manual = true; setPump(true, MANUAL_RUNTIME_S); } }
   }
+  if (millis() - lastTankMs > TANK_INTERVAL_MS) { lastTankMs = millis(); publishTank(); }
   if (!pumpOn && !mqtt.connected()) digitalWrite(PIN_LED, (millis() / 500) % 2);  // slow blink = offline
 }

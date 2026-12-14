@@ -2,3 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 bdi, .num { unicode-bidi: isolate; direction: ltr; display: inline-block; }
+
+/* chart tooltips follow the theme (recharts draws them white by default, unreadable in dark mode) */
+.dark .recharts-default-tooltip { background-color: #141b2e !important; border-color: #2e3852 !important; color: #e2e8f0; border-radius: 10px; }
+.dark .recharts-tooltip-label { color: #e2e8f0 !important; }
+.dark .recharts-tooltip-cursor { fill: rgba(148, 163, 184, 0.12); }
+
+/* links/accents readable on the dark background */
+.dark .text-brand-600, .dark .text-brand-700 { color: #a5b4fc; }

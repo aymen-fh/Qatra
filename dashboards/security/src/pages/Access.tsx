@@ -2,6 +2,8 @@ import { Badge, Button, Card, Confirm, ErrorState, Num, Pager, Spinner, Table, a
 import { useState } from "react";
 import { List, api, useAct, useGet } from "../lib";
 
+const FAIL_AR: Record<string, string> = { bad_password: "كلمة مرور خاطئة", unknown_user: "حساب غير موجود", locked: "الحساب مقفل", status_locked: "الحساب مقفل", status_disabled: "الحساب معطّل", mfa_invalid: "رمز تحقق خاطئ" };
+
 export default function Access() {
   const [off, setOff] = useState(0);
   const [offS, setOffS] = useState(0);
@@ -12,12 +14,12 @@ export default function Access() {
   const revoke = useAct((id: string) => api.del(`/security/sessions/${id}`), { ok: "أُلغيت الجلسة", invalidate: ["/security/sessions", "/security/overview"], onDone: () => setRev(null) });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">الدخول والجلسات</h1>
+      <h1 className="page-title" data-eyebrow="الهوية والأجهزة">الدخول والجلسات</h1>
       <Card title="محاولات تسجيل الدخول" actions={<Button variant={failed ? "primary" : "outline"} onClick={() => { setFailed(!failed); setOff(0); }}>{failed ? "الفاشلة فقط" : "الكل"}</Button>}>
         {la.isLoading ? <Spinner /> : la.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => la.refetch()} /> : (<>
           <Table rows={la.data!.items} rowKey={(a) => String(a.id)} empty="لا توجد محاولات" cols={[
-            { header: "البريد", cell: (a) => <span dir="ltr">{a.email_tried}</span> }, { header: "العنوان", cell: (a) => <Num>{a.ip ?? "—"}</Num> },
-            { header: "النتيجة", cell: (a) => (a.success ? <Badge tone="green">نجاح</Badge> : <Badge tone="red">{a.failure_reason ?? "فشل"}</Badge>) }, { header: "الوقت", cell: (a) => ago(a.created_at) }]} />
+            { header: "البريد / الهاتف", cell: (a) => <span dir="ltr">{a.email_tried}</span> }, { header: "العنوان", cell: (a) => <Num>{a.ip ?? "—"}</Num> },
+            { header: "النتيجة", cell: (a) => (a.failure_reason === "register" ? <Badge tone="blue">حساب جديد من التطبيق</Badge> : a.success ? <Badge tone="green">نجاح</Badge> : <Badge tone="red">{FAIL_AR[a.failure_reason] ?? a.failure_reason ?? "فشل"}</Badge>) }, { header: "الوقت", cell: (a) => ago(a.created_at) }]} />
           <Pager total={la.data!.total} limit={20} offset={off} onChange={setOff} /></>)}
       </Card>
       <Card title="الجلسات النشطة">

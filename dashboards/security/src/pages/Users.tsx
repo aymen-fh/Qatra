@@ -16,12 +16,12 @@ export default function Users() {
   const TXT = { lock: "قفل الحساب وإلغاء جلساته", unlock: "فتح الحساب", disable: "تعطيل حساب المشرف وإلغاء جلساته", enable: "إعادة تفعيل حساب المشرف" };
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">أمان المستخدمين</h1>
+      <h1 className="page-title" data-eyebrow="الهوية والأجهزة">أمان المستخدمين</h1>
       <Card actions={<><Select aria-label="الدور" className="!w-auto !py-1.5" value={role} onChange={(e) => { setRole(e.target.value); setOff(0); }}><option value="">كل الأدوار</option>{Object.entries(ROLE_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Button onClick={() => setForm({ full_name: "", email: "", password: "" })}>إنشاء مشرف</Button></>}>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : (<>
           <Table rows={r.data!.items} rowKey={(u) => u.id} empty="لا يوجد مستخدمون" cols={[
-            { header: "الاسم", cell: (u) => u.full_name }, { header: "البريد", cell: (u) => <span dir="ltr">{u.email}</span> }, { header: "الدور", cell: (u) => ROLE_AR[u.role] },
+            { header: "الاسم", cell: (u) => u.full_name }, { header: "البريد / الهاتف", cell: (u) => <span dir="ltr">{u.email ?? u.phone ?? "—"}</span> }, { header: "الدور", cell: (u) => ROLE_AR[u.role] },
             { header: "الحالة", cell: (u) => <Badge tone={ST_AR[u.status][1]}>{ST_AR[u.status][0]}{u.locked_until ? " (مؤقت)" : ""}</Badge> }, { header: "MFA", cell: (u) => (u.mfa_enabled ? "✓" : "—") },
             { header: "آخر دخول", cell: (u) => ago(u.last_login_at) },
             { header: "", cell: (u) => u.role === "super_admin" ? null : (<div className="flex gap-1.5">

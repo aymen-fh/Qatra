@@ -18,7 +18,7 @@ export default function Broadcast() {
   };
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">إشعارات عامة</h1>
+      <h1 className="page-title" data-eyebrow="الإدارة">إشعارات عامة</h1>
       <Card className="max-w-2xl"><div className="space-y-3">
         <Field label="الجمهور"><Select value={f.farm_id} onChange={(e) => setF({ ...f, farm_id: e.target.value })}><option value="">كل المزارعين</option>{farms.data?.items.map((x) => <option key={x.id} value={x.id}>مالك مزرعة: {x.name}</option>)}</Select></Field>
         <Field label="العنوان" error={errs.title_ar}><Input maxLength={300} value={f.title_ar} onChange={(e) => setF({ ...f, title_ar: e.target.value })} /></Field>

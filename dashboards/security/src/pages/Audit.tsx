@@ -11,7 +11,7 @@ export default function Audit() {
   const Chip = ({ name, v }: { name: string; v?: any }) => v ? <Badge tone={v.valid ? "green" : "red"}>{name}: {v.valid ? `✓ سليمة (${v.checked})` : `✗ مكسورة عند #${v.first_bad_id}`}</Badge> : null;
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">سجل التدقيق</h1>
+      <h1 className="page-title" data-eyebrow="الحوكمة">سجل التدقيق</h1>
       <Card actions={<><Input aria-label="بحث" placeholder="بحث بالإجراء أو الكيان…" className="!w-56 !py-1.5" value={q} onChange={(e) => { setQ(e.target.value); setOff(0); }} /><Button disabled={check.isPending} onClick={() => check.mutate()}>التحقق من السلاسل</Button></>}>
         <div className="mb-3 flex flex-wrap gap-2"><Chip name="سجل التدقيق" v={res.audit} /><Chip name="سلسلة الحيازة" v={res.custody} /></div>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : (<>

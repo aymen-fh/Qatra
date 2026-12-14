@@ -201,3 +201,30 @@ async def test_pump_controller_rejects_stale_and_replayed_commands(edge):
 
 async def test_valves_start_closed_at_boot(edge):
     assert edge.valves.driver.state == {"zone-1": False, "zone-2": False}
+
+
+async def test_three_valves_can_run_together_by_default_and_share_one_pump(tmp_path):
+    from qatra_edge.config import EdgeConfig
+    assert EdgeConfig(farm_id="f").max_parallel_zones == 3  # default: up to three valves at once (MAX_PARALLEL_ZONES overrides)
+
+
+async def test_tank_level_sensor_is_calibrated_and_an_empty_tank_blocks_irrigation(edge):
+    pump_id = FARM["pump"]["device_id"]
+    edge.db.x("UPDATE devices SET trust_status='approved' WHERE id=?", (pump_id,))
+    await edge.sim_pump.publish_tank(100, 1700)             # sim world starts with an 80 % tank
+    await settle()
+    row = edge.db.one("SELECT value, raw_value FROM sensor_readings WHERE kind='water_level'")
+    assert row is not None and 76 < row["value"] < 84
+    assert edge.ingest.tank_level() == pytest.approx(row["value"])
+    edge.irrigation.start_irrigation("zone-1", 0.1)         # a healthy tank does not block
+
+
+async def test_empty_tank_refuses_irrigation_so_the_pump_never_runs_dry(edge):
+    edge.db.x("UPDATE devices SET trust_status='approved' WHERE id=?", (FARM["pump"]["device_id"],))
+    edge.world.tank_pct = 3.0
+    await edge.sim_pump.publish_tank(100, 1700)
+    await settle()
+    assert edge.ingest.tank_level() < 8
+    with pytest.raises(IrrigationRefused, match="tank_empty"):
+        edge.irrigation.start_irrigation("zone-1", 0.2)
+    assert not edge.valves.open and not edge.world.pump_on

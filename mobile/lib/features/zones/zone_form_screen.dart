@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/top_bar.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
@@ -28,6 +29,23 @@ class _ZoneFormScreenState extends ConsumerState<ZoneFormScreen> {
   String soil = 'medium', method = 'drip';
   DateTime? planting;
   bool busy = false, loaded = false;
+  Map<String, dynamic>? season; // result of /crops/{id}/planting-check for the chosen crop + date
+  bool seasonLoading = false;
+
+  /// Ask the server whether the chosen date (default: today) suits the chosen crop; shown as a banner and re-checked on save.
+  Future<Map<String, dynamic>?> _checkSeason() async {
+    if (crop == null) return null;
+    setState(() => seasonLoading = true);
+    try {
+      final r = await ref.read(apiProvider).plantingCheck(crop!.id, on: planting);
+      if (mounted) setState(() => season = r);
+      return r;
+    } catch (_) {
+      return null; // offline: never block saving because the hint could not be loaded
+    } finally {
+      if (mounted) setState(() => seasonLoading = false);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -56,6 +74,20 @@ class _ZoneFormScreenState extends ConsumerState<ZoneFormScreen> {
     if (crop == null) {
       showSnack(context, t.chooseCrop, error: true);
       return;
+    }
+    final chk = await _checkSeason();
+    if (chk != null && chk['suitable'] == false && widget.zoneId == null) {
+      if (!mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+          icon: Icon(Icons.warning_amber_rounded, color: context.tones.amber, size: 36),
+          title: Text(t.seasonWarnTitle),
+          content: Text(chk['message_ar'] as String),
+          actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.chooseOtherDate)), FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(t.plantAnyway))],
+        ),
+      );
+      if (go != true) return;
     }
     setState(() => busy = true);
     final body = {
@@ -95,7 +127,7 @@ class _ZoneFormScreenState extends ConsumerState<ZoneFormScreen> {
     final tones = context.tones;
     final soils = ref.watch(soilTypesProvider).valueOrNull ?? [SoilType(code: 'fine', nameAr: '', nameEn: ''), SoilType(code: 'medium', nameAr: '', nameEn: ''), SoilType(code: 'coarse', nameAr: '', nameEn: '')];
     return Scaffold(
-      appBar: AppBar(title: Text(widget.zoneId == null ? t.addZone : t.editZone)),
+      appBar: qAppBar(context, title: widget.zoneId == null ? t.addZone : t.editZone),
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -105,7 +137,10 @@ class _ZoneFormScreenState extends ConsumerState<ZoneFormScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             onTap: () async {
               final c = await showModalBottomSheet<Crop>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => const _CropPicker());
-              if (c != null) setState(() => crop = c);
+              if (c != null) {
+                setState(() => crop = c);
+                _checkSeason();
+              }
             },
             child: Row(children: [
               const ToneIcon(Icons.grass_rounded, size: 40),
@@ -119,10 +154,15 @@ class _ZoneFormScreenState extends ConsumerState<ZoneFormScreen> {
             borderRadius: BorderRadius.circular(12),
             onTap: () async {
               final d = await showDatePicker(context: context, initialDate: planting ?? DateTime.now(), firstDate: DateTime(2015), lastDate: DateTime.now().add(const Duration(days: 365)));
-              if (d != null) setState(() => planting = d);
+              if (d != null) {
+                setState(() => planting = d);
+                _checkSeason();
+              }
             },
-            child: InputDecorator(decoration: InputDecoration(labelText: t.plantingDate, suffixIcon: const Icon(Icons.calendar_today_outlined)), child: Text(planting == null ? '—' : '${planting!.year}-${two(planting!.month)}-${two(planting!.day)}')),
+            child: InputDecorator(decoration: InputDecoration(labelText: t.plantingDateToday, suffixIcon: const Icon(Icons.calendar_today_outlined)), child: Text(planting == null ? '—' : '${planting!.year}-${two(planting!.month)}-${two(planting!.day)}')),
           ),
+          if (seasonLoading) Padding(padding: const EdgeInsets.only(top: 10), child: Text(t.seasonChecking, style: TextStyle(color: tones.muted, fontSize: 12)))
+          else if (season != null) _SeasonBanner(season!),
           const SizedBox(height: 14),
           TextFormField(controller: _area, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: t.areaM2), validator: _pos),
           const SizedBox(height: 18),
@@ -149,6 +189,23 @@ class _ZoneFormScreenState extends ConsumerState<ZoneFormScreen> {
   }
 }
 
+class _SeasonBanner extends StatelessWidget {
+  const _SeasonBanner(this.r);
+  final Map<String, dynamic> r;
+  @override
+  Widget build(BuildContext context) {
+    final tones = context.tones;
+    final st = r['status'] as String? ?? 'unknown';
+    final (tone, icon) = switch (st) { 'good' => (Tone.green, Icons.check_circle_rounded), 'near' => (Tone.amber, Icons.info_rounded), 'bad' => (Tone.red, Icons.warning_amber_rounded), _ => (Tone.gray, Icons.help_outline_rounded) };
+    final (fg, bg) = tones.of(tone);
+    return Container(
+      key: const Key('season-banner'), margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: fg, size: 20), const SizedBox(width: 8), Expanded(child: Text(r['message_ar'] as String? ?? '', style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 13)))]),
+    );
+  }
+}
+
 class _CropPicker extends ConsumerStatefulWidget {
   const _CropPicker();
   @override
@@ -171,8 +228,11 @@ class _CropPickerState extends ConsumerState<_CropPicker> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => ErrorState(message: ApiException.from(e).message(t), onRetry: () => ref.invalidate(cropsProvider)),
             data: (list) {
-              final shown = [...list.where((c) => q.isEmpty || c.nameAr.contains(q) || c.nameEn.toLowerCase().contains(q))]..sort((a, b) => a.name(ar).compareTo(b.name(ar)));
-              return ListView.builder(itemCount: shown.length, itemBuilder: (_, i) => ListTile(leading: const ToneIcon(Icons.grass_rounded, size: 38), title: Text(shown[i].name(ar), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(ar ? shown[i].nameEn : shown[i].nameAr), onTap: () => Navigator.pop(context, shown[i])));
+              final shown = [...list.where((c) => q.isEmpty || c.nameAr.contains(q) || c.nameEn.toLowerCase().contains(q))]..sort((a, b) => a.isActive != b.isActive ? (a.isActive ? -1 : 1) : a.name(ar).compareTo(b.name(ar)));
+              return ListView.builder(itemCount: shown.length, itemBuilder: (_, i) {
+                final c = shown[i];
+                return ListTile(enabled: c.isActive, leading: const ToneIcon(Icons.grass_rounded, size: 38), title: Text(c.name(ar), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(c.isActive ? (ar ? c.nameEn : c.nameAr) : t.cropNotEnabled), onTap: c.isActive ? () => Navigator.pop(context, c) : null);
+              });
             },
           ),
         ),

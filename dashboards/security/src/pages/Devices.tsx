@@ -14,7 +14,7 @@ export default function Devices() {
   const act = useAct((a: { d: any; kind: string }) => api.post(`/security/devices/${a.d.id}/${a.kind}`), { ok: "تم التنفيذ", invalidate: inv, onDone: () => setConf(null) });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">ثقة الأجهزة</h1>
+      <h1 className="page-title" data-eyebrow="الهوية والأجهزة">ثقة الأجهزة</h1>
       <Card actions={<Select aria-label="الحالة" className="!w-auto !py-1.5" value={st} onChange={(e) => { setSt(e.target.value); setOff(0); }}><option value="">الكل</option>{Object.entries(TRUST_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : (<>
           <Table rows={r.data!.items} rowKey={(d) => d.id} empty="لا توجد أجهزة بهذه الحالة" cols={[

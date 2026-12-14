@@ -15,7 +15,7 @@ export default function BlockedIps() {
   const unblock = useAct((i: string) => api.del(`/security/blocked-ips/${i}`), { ok: "تم فك الحجب", invalidate: ["/security/blocked-ips", "/security/overview"], onDone: () => setRm(null) });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">عناوين IP المحجوبة</h1>
+      <h1 className="page-title" data-eyebrow="المراقبة">عناوين IP المحجوبة</h1>
       <Card actions={<Button onClick={() => setAdd(true)}>حجب عنوان</Button>}>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : (
           <Table rows={r.data!.items} rowKey={(b) => b.ip} empty="لا توجد عناوين محجوبة" cols={[

@@ -237,9 +237,11 @@ def test_websocket_auth_channels_and_live_events(app, settings):
         zones = tc.get("/api/v1/farms", headers={"Authorization": f"Bearer {farmer['access_token']}"}).json()
         farm_id = zones[0]["id"]
         zone_id = tc.get(f"/api/v1/farms/{farm_id}/zones", headers={"Authorization": f"Bearer {farmer['access_token']}"}).json()[0]["id"]
-        with pytest.raises(Exception):
-            with tc.websocket_connect("/ws?token=garbage"):
-                pass
+        from starlette.websockets import WebSocketDisconnect
+        with pytest.raises(WebSocketDisconnect) as bad:  # accepted then closed with 4401, so browsers see the code and refresh their token
+            with tc.websocket_connect("/ws?token=garbage") as ws:
+                ws.receive_json()
+        assert bad.value.code == 4401
         with tc.websocket_connect(f"/ws?token={farmer['access_token']}") as ws:
             ws.send_text(json.dumps({"subscribe": [f"zone:{zone_id}", f"farm:{uuid.uuid4()}", "security", "zone:not-a-uuid"]}))
             msgs = [ws.receive_json() for _ in range(4)]
@@ -263,3 +265,156 @@ def test_websocket_cannot_subscribe_to_security_as_farmer_but_super_admin_can(ap
         tok = tc.post("/api/v1/auth/mfa/enable", headers=h, json={"code": pyotp.TOTP(secret).now()}).json()["access_token"]
         with tc.websocket_connect(f"/ws?token={tok}&channels=security") as ws:
             assert ws.receive_json() == {"type": "subscribed", "channel": "security"}
+
+
+async def _notif(app, creds_email, kind="sensor_offline", zone=None, owner=None):
+    async with app.state.session_factory() as db:
+        uid = owner or (await db.execute(select(User.id).where(User.email == creds_email))).scalar_one()
+        n = Notification(user_id=uid, title_ar="قطرة", body_ar="⚠️ حساس الرطوبة لا يرسل بيانات منذ 15 دقيقة.", sent_at=utcnow(), data={"kind": kind, "zone_id": str(zone.id) if zone else None})
+        db.add(n)
+        await db.commit()
+        return n.id
+
+
+async def test_explain_step_is_plain_arabic_from_the_guide(client, app, creds, h):
+    nid = await _notif(app, creds.farmer[0])
+    r = (await client.get(f"/notifications/{nid}/explain", headers=h)).json()
+    assert "توقف عن إرسال" in r["what"] and r["do"] and r["kind"] == "sensor_offline"
+    unknown = await _notif(app, creds.farmer[0], kind="something_new")
+    assert (await client.get(f"/notifications/{unknown}/explain", headers=h)).json()["what"].startswith("هذا إشعار من النظام")
+
+
+async def test_ask_answers_from_guide_without_ai_and_reports_unresolved_otherwise(client, app, creds, h):
+    nid = await _notif(app, creds.farmer[0])
+    a = (await client.post(f"/notifications/{nid}/ask", headers=h, json={"question": "هل في خطر؟"})).json()
+    assert a["resolved"] is True and a["source"] == "guide"
+    b = (await client.post(f"/notifications/{nid}/ask", headers=h, json={"question": "كم سعر الطماطم في السوق"})).json()
+    assert b == {"answer": None, "source": None, "resolved": False}
+
+
+async def test_ai_answer_is_used_when_configured_and_contact_admin_when_it_is_unsure(client, app, creds, h, monkeypatch):
+    from app.services import explain as svc
+    app.state.settings.ai_api_key = "test-key"
+    seen = {}
+
+    async def fake(key, model, title, body, question, client=None):
+        seen.update(key=key, title=title, body=body, question=question)
+        return None if "غريب" in question else "الجهاز متوقف، تأكد أنه مشغّل."
+    monkeypatch.setattr(svc, "ask_ai", fake)
+    nid = await _notif(app, creds.farmer[0])
+    ok = (await client.post(f"/notifications/{nid}/ask", headers=h, json={"question": "شنو المشكلة"})).json()
+    assert ok == {"answer": "الجهاز متوقف، تأكد أنه مشغّل.", "source": "ai", "resolved": True}
+    assert "farmer@" not in json.dumps(seen, ensure_ascii=False)          # no account details are sent to the AI
+    unsure = (await client.post(f"/notifications/{nid}/ask", headers=h, json={"question": "سؤال غريب"})).json()
+    assert unsure["resolved"] is False
+
+
+async def test_ai_client_parses_reply_and_treats_failures_and_contact_admin_as_unsure():
+    import httpx
+    from app.services.explain import ask_ai
+
+    def mk(handler):
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    ok = await ask_ai("k", "m", "t", "b", "q", mk(lambda r: httpx.Response(200, json={"content": [{"type": "text", "text": "تمام"}]})))
+    assert ok == "تمام"
+    assert await ask_ai("k", "m", "t", "b", "q", mk(lambda r: httpx.Response(200, json={"content": [{"type": "text", "text": "CONTACT_ADMIN"}]}))) is None
+    assert await ask_ai("k", "m", "t", "b", "q", mk(lambda r: httpx.Response(500))) is None
+
+
+async def test_contact_admin_creates_a_help_request_alert_and_notifications_are_private(client, app, creds, helpers, h):
+    z = await first_zone(app)
+    nid = await _notif(app, creds.farmer[0], zone=z)
+    assert (await client.post(f"/notifications/{nid}/contact-admin", headers=h)).json() == {"sent": True}
+    admin = helpers.auth(await helpers.login(client, creds.admin))
+    alerts = (await client.get("/admin/alerts?open_only=true", headers=admin)).json()["items"]
+    assert any(a["kind"] == "help_request" and str(z.id) == str(a["zone_id"]) for a in alerts)
+    farm_id = str(z.farm_id)
+    assert not any(a["kind"] == "help_request" for a in (await client.get(f"/farms/{farm_id}/alerts", headers=h)).json())   # the farmer's own list never shows the admin's help queue
+    other = helpers.auth(await helpers.login(client, creds.admin))
+    for path in ("explain",):
+        assert (await client.get(f"/notifications/{nid}/{path}", headers=other)).status_code in (403, 404)
+    assert (await client.post(f"/notifications/{nid}/ask", headers=other, json={"question": "ماذا يعني"})).status_code in (403, 404)
+
+
+@pytest.mark.asyncio
+async def test_planting_check_good_and_bad_season(client, h):
+    crop = next(c for c in (await client.get("/crops", headers=h)).json() if c["code"] == "tomato")
+    good = (await client.get(f"/crops/{crop['id']}/planting-check", params={"on": "2026-03-10"}, headers=h)).json()
+    assert good["status"] == "good" and good["suitable"] is True
+    bad = (await client.get(f"/crops/{crop['id']}/planting-check", params={"on": "2026-12-12"}, headers=h)).json()
+    assert bad["status"] == "bad" and bad["suitable"] is False and "فبراير" in bad["message_ar"]
+    today = (await client.get(f"/crops/{crop['id']}/planting-check", headers=h)).json()
+    assert today["status"] in {"good", "near", "bad"}
+    assert (await client.get("/crops/00000000-0000-0000-0000-000000000000/planting-check", headers=h)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_tank_level_from_water_level_sensor(app, client, h, helpers, creds):
+    farm = (await client.get("/farms", headers=h)).json()[0]
+    assert (await client.get(f"/farms/{farm['id']}/tank", headers=h)).json()["status"] == "unknown"
+    async with app.state.session_factory() as db:
+        sensor = (await db.execute(select(Sensor).where(Sensor.kind == "water_level"))).scalar_one()  # seeded on the pump controller
+        for i, (v, age) in enumerate(((80.0, 60), (18.0, 0))):
+            db.add(SensorReading(id=time.time_ns() % (2**62) + i, recorded_at=utcnow() - timedelta(seconds=age), sensor_id=sensor.id, zone_id=None, value=v, raw_value=1234))
+        await db.commit()
+    r = (await client.get(f"/farms/{farm['id']}/tank", headers=h)).json()
+    assert r["level_pct"] == 18.0 and r["status"] == "low" and r["raw"] == 1234
+    other = await other_farmer(app, app.state.settings, client)
+    assert (await client.get(f"/farms/{farm['id']}/tank", headers=other)).status_code == 404  # not the owner
+
+
+async def test_phone_signup_then_login_with_local_or_international_form(client):
+    from app.core.phone import normalize_phone
+    assert normalize_phone("091 234 5678") == normalize_phone("+218912345678") == normalize_phone("00218912345678") == "+218912345678"
+    assert normalize_phone("٠٩١٢٣٤٥٦٧٨") == "+218912345678" and normalize_phone("abc") is None
+    r = await client.post("/auth/register", json={"full_name": "مزارع جديد", "phone": "0912345678", "password": "Strong-Pass-123"})
+    assert r.status_code == 201 and r.json()["access_token"]
+    me = await client.get("/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    assert me.json()["role"] == "farmer" and me.json()["phone"] == "+218912345678" and me.json()["email"] is None
+    assert (await client.post("/auth/register", json={"full_name": "x y", "phone": "+218912345678", "password": "Strong-Pass-123"})).status_code == 409
+    assert (await client.post("/auth/register", json={"full_name": "x y", "phone": "0919999999", "password": "weak"})).status_code == 422
+    assert (await client.post("/auth/register", json={"full_name": "x y", "phone": "12", "password": "Strong-Pass-123"})).status_code == 422
+    ok = await client.post("/auth/login", json={"phone": "218912345678", "password": "Strong-Pass-123"})
+    assert ok.status_code == 200 and ok.json()["access_token"]
+    assert (await client.post("/auth/login", json={"phone": "0912345678", "password": "Wrong-Pass-123"})).status_code == 401
+    assert (await client.post("/auth/login", json={"password": "Strong-Pass-123"})).status_code == 422  # email or phone required
+
+
+async def test_signup_cannot_choose_a_role(client):
+    r = await client.post("/auth/register", json={"full_name": "مهاجم", "phone": "0923456789", "password": "Strong-Pass-123", "role": "super_admin"})
+    assert r.status_code == 201
+    me = await client.get("/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    assert me.json()["role"] == "farmer"
+
+
+async def test_demo_data_fills_every_screen_and_can_be_rerun(app, client, creds):
+    from app.demo_data import fill
+    for _ in range(2):  # re-running replaces, it does not duplicate
+        async with app.state.session_factory() as db:
+            out = await fill(db)
+    assert out["zones"] == 3 and out["readings"] > 3000 and out["unread"] == 7
+    from tests.conftest import auth, login
+    h = auth(await login(client, creds.farmer))
+    farm = (await client.get("/farms", headers=h)).json()[0]
+    zones = (await client.get(f"/farms/{farm['id']}/zones", headers=h)).json()
+    assert sorted(z["decision"]["decision"] for z in zones) == ["immediate", "no_need", "within_hours"]
+    assert (await client.get(f"/farms/{farm['id']}/tank", headers=h)).json()["status"] in ("ok", "low")
+    n = (await client.get("/notifications", headers=h)).json()
+    assert n["unread"] == 7 and len(n["items"]) == 11
+    kinds = {i["data"]["kind"] for i in n["items"]}
+    assert {"low_moisture", "sensor_offline", "pump_fault", "security", "irrigation_skipped_rain"} <= kinds
+    for i in n["items"]:  # every demo notification has a plain-language explanation for the help sheet
+        ex = (await client.get(f"/notifications/{i['id']}/explain", headers=h)).json()
+        assert ex["what"] and ex["do"] and ex["what"] != "هذا إشعار من النظام عن مزرعتك."
+    assert (await client.get(f"/farms/{farm['id']}/water-usage", headers=h, params={"period": "week"})).json()["total_l"] > 0
+    # dashboards: devices online + one waiting for approval, water today, a day of security activity (re-run did not duplicate it)
+    adm = auth(await login(client, creds.admin))
+    o = (await client.get("/admin/stats/overview", headers=adm)).json()
+    assert o["devices_online"] == o["devices"] - 1 and o["devices_pending"] == 1 and o["water_today_l"] > 0 and o["tanks"][0]["status"] in ("ok", "low")
+    async with app.state.session_factory() as db:
+        from sqlalchemy import func, select
+        from app.models import BlockedIP, IdsDetection, SecurityCase
+        cases = (await db.execute(select(SecurityCase.status).where(SecurityCase.case_number.like("QTR-%-09%")))).scalars().all()
+        assert sorted(cases) == ["closed", "contained", "investigating", "open"]
+        assert (await db.execute(select(func.count()).select_from(BlockedIP))).scalar_one() == 3
+        assert (await db.execute(select(func.count()).select_from(IdsDetection))).scalar_one() == 13

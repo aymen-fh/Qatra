@@ -46,6 +46,8 @@ Use 3.3 V for the probe's signal side. If the probe is fed from 3V3 its AO swing
 | GPIO26 | Relay IN | `RELAY_ACTIVE_LOW=1` (most modules). The pin is driven OFF first thing at boot |
 | GPIO27 | Push button to GND | manual override: toggles the pump for 30 s max (priming/testing, no dry-run protection!) |
 | GPIO2 | LED (onboard) | on = pump on, slow blink = offline |
+| GPIO35 | Water level sensor signal (S) | **ADC1**, input-only. Analog level-sensor module in the tank; read every 10 s as `tank_raw` |
+| GPIO32 | Water level sensor + (VCC) | Powered only while measuring (the exposed traces corrode under constant DC); `-` to GND. Calibrate: note the raw value with the sensor dry-in-air/empty tank (`empty_raw`) and fully submerged (`full_raw`) and set them as the pump's `tank_calib` |
 | 5 V (VIN) | relay module VCC | |
 | GND | relay GND | common ground |
 
@@ -69,7 +71,7 @@ On the common line after the pump. Red → 5 V, black → GND, yellow (pulse) �
 |---|---|---|
 | 5 V / 2 A USB | each ESP32 (separate adapters or one hub) | |
 | 5 V (≥1 A, separate) | pump + relay boards | pump inrush can reset an ESP32 sharing the rail |
-| 12 V / 1 A | valves | one valve open at a time by default (`max_parallel_zones=1`) |
+| 12 V / 1 A | valves | up to 3 valves open together by default (`max_parallel_zones=3`, env `MAX_PARALLEL_ZONES`); one pump feeds them all, so its flow is shared between the open valves (each zone gets less than its rated flow). Set it to 1 for a weak pump |
 | 5 V / 3 A USB-C | Banana Pi | |
 All grounds joined at one point.
 

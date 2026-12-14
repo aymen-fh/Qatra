@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +16,21 @@ COOKIE = "qatra_refresh"
 
 
 class LoginIn(BaseModel):
-    email: EmailStr
+    """Dashboards sign in with email, the farmer app with phone. Exactly one of them."""
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=40)
+    password: str = Field(max_length=256)
+
+    @model_validator(mode="after")
+    def _one_id(self):
+        if (self.email is None) == (self.phone is None):
+            raise ValueError("give email or phone")
+        return self
+
+
+class RegisterIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=200)
+    phone: str = Field(min_length=6, max_length=40)
     password: str = Field(max_length=256)
 
 
@@ -66,7 +80,13 @@ def _web_cookie(request: Request, response: Response, result: dict) -> dict:
 
 @router.post("/login")
 async def login(body: LoginIn, request: Request, response: Response, svc: AuthService = Depends(get_auth_service)):
-    return _web_cookie(request, response, await svc.login(body.email, body.password))
+    return _web_cookie(request, response, await svc.login(body.email, body.password, phone=body.phone))
+
+
+@router.post("/register", status_code=201)
+async def register(body: RegisterIn, request: Request, response: Response, svc: AuthService = Depends(get_auth_service)):
+    """Farmer self sign-up with a phone number; returns tokens like /login."""
+    return _web_cookie(request, response, await svc.register(body.full_name, body.phone, body.password))
 
 
 @router.post("/mfa/verify")
@@ -116,7 +136,7 @@ async def logout(response: Response, body: LogoutIn | None = None, p: Principal 
 @router.get("/me")
 async def me(p: Principal = Depends(get_principal)):
     u = p.user
-    return {"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role, "mfa_enabled": u.mfa_enabled,
+    return {"id": u.id, "full_name": u.full_name, "email": u.email, "phone": u.phone, "role": u.role, "mfa_enabled": u.mfa_enabled,
             "preferred_lang": u.preferred_lang}
 
 

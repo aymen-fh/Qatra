@@ -59,7 +59,7 @@ class AuthController extends AsyncNotifier<AuthState> {
       await ref.read(authSessionProvider).clear();
       throw ApiException(403, 'forbidden');
     }
-    await ref.read(cacheProvider).write(_profileKey, {'id': u.id, 'full_name': u.fullName, 'email': u.email, 'role': u.role, 'mfa_enabled': u.mfaEnabled, 'preferred_lang': u.preferredLang});
+    await ref.read(cacheProvider).write(_profileKey, {'id': u.id, 'full_name': u.fullName, 'email': u.email, 'phone': u.phone, 'role': u.role, 'mfa_enabled': u.mfaEnabled, 'preferred_lang': u.preferredLang});
     ref.read(liveProvider).start();
     _registerPush();
     return AuthState(user: u);
@@ -73,9 +73,9 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   /// Returns normally on success; throws [ApiException]. When the account has MFA the state carries `mfaToken` and the UI shows the code step.
-  Future<void> login(String email, String password) async {
+  Future<void> login(String phone, String password) async {
     try {
-      final r = await ref.read(dioProvider).post('/auth/login', data: {'email': email.trim(), 'password': password});
+      final r = await ref.read(dioProvider).post('/auth/login', data: {'phone': phone.trim(), 'password': password});
       await _complete(asMap(r.data));
     } catch (e) {
       throw ApiException.from(e);
@@ -101,6 +101,16 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
     await ref.read(authSessionProvider).setTokens(r['access_token'] as String, r['refresh_token'] as String);
     state = AsyncData(await _enter(await ref.read(apiProvider).me()));
+  }
+
+  /// Farmer self sign-up with a phone number; signs in on success.
+  Future<void> register({required String fullName, required String phone, required String password}) async {
+    try {
+      final r = await ref.read(dioProvider).post('/auth/register', data: {'full_name': fullName.trim(), 'phone': phone.trim(), 'password': password});
+      await _complete(asMap(r.data));
+    } catch (e) {
+      throw ApiException.from(e);
+    }
   }
 
   void cancelMfa() => state = const AsyncData(AuthState());

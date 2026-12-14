@@ -23,7 +23,8 @@ class EdgeConfig:
     gateway_id: str = "gw-1"
     db_path: str = "edge.db"
     simulate_hardware: bool = True
-    max_parallel_zones: int = 1
+    max_parallel_zones: int = 3   # valves that may run at the same time (one pump feeds them all: its flow is shared)
+    tank_min_pct: float = 8.0     # below this fresh tank level irrigation is refused (pump dry-run protection)
     dht_type: str = "DHT11"
     timings: Timings = field(default_factory=Timings)
     farm_file: dict = field(default_factory=dict)  # parsed farm json (zones, devices, valves, pump)
@@ -44,6 +45,9 @@ class EdgeConfig:
     cloud_key: str = "pki/gateway.key"
     cloud_ca: str = "pki/ca.crt"
     sync_interval_s: float = 30.0
+    weather_enabled: bool = False           # Open-Meteo rain forecast (needs internet); on by default via env WEATHER_ENABLED
+    rain_horizon_h: float = 6.0            # hold automatic irrigation if rain is expected within this many hours
+    rain_min_mm: float = 1.0
     irrigation_cooldown_s: float = 7200.0  # no new automatic run within 2 h of the last one (sensor needs time to react)
 
     @classmethod
@@ -54,7 +58,7 @@ class EdgeConfig:
         return cls(
             farm_id=data["farm_id"], gateway_id=data.get("gateway_id", "gw-1"), db_path=os.getenv("EDGE_DB_PATH", "edge.db"),
             simulate_hardware=os.getenv("SIMULATE_HARDWARE", "true").lower() == "true",
-            max_parallel_zones=int(data.get("max_parallel_zones", 1)), dht_type=os.getenv("DHT_TYPE", data.get("dht_type", "DHT11")),
+            max_parallel_zones=int(os.getenv("MAX_PARALLEL_ZONES", data.get("max_parallel_zones", 3))), tank_min_pct=float(data.get("tank_min_pct", 8.0)), dht_type=os.getenv("DHT_TYPE", data.get("dht_type", "DHT11")),
             timings=Timings(valve_open_delay_s=float(data.get("valve_open_delay_s", 2.0))), farm_file=data,
             mqtt_host=os.getenv("MQTT_HOST", "localhost"), mqtt_port=int(os.getenv("MQTT_PORT", "8883")),
             mqtt_username=os.getenv("MQTT_USERNAME", ""), mqtt_password=os.getenv("MQTT_PASSWORD", ""),
@@ -62,6 +66,7 @@ class EdgeConfig:
             gpio_lines={int(k): int(v) for k, v in gpio.items()}, api_token=os.getenv("EDGE_API_TOKEN", ""),
             cloud_url=os.getenv("CLOUD_URL", ""), cloud_cert=os.getenv("CLOUD_CLIENT_CERT", "pki/gateway.crt"), cloud_key=os.getenv("CLOUD_CLIENT_KEY", "pki/gateway.key"),
             cloud_ca=os.getenv("CLOUD_CA_FILE", "pki/ca.crt"), sync_interval_s=float(os.getenv("SYNC_INTERVAL_S", "30")),
+            weather_enabled=os.getenv("WEATHER_ENABLED", "true").lower() == "true", rain_horizon_h=float(os.getenv("RAIN_HORIZON_H", "6")), rain_min_mm=float(os.getenv("RAIN_MIN_MM", "1")),
         )
 
     def topic(self, *parts: str) -> str:

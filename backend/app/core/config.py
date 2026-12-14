@@ -19,9 +19,12 @@ class Settings(BaseSettings):
     mfa_token_ttl_min: int = 5
 
     lockout_threshold: int = 5
+    register_per_ip_hour: int = 5  # farmer self sign-ups allowed per IP per hour
     max_body_bytes: int = 1_000_000
     models_dir: str = "models"                 # where ML model files are stored (edge downloads them from here)
     edge_proxy_secret: str = ""                # shared with nginx (mTLS terminator); empty = /edge/* disabled
+    ai_api_key: str = ""                       # Anthropic API key for the farmer "explain simply" helper; empty = built-in guide only (nothing leaves the server)
+    ai_model: str = "claude-haiku-5-5"
     fcm_credentials_path: str = ""             # Firebase service-account JSON; empty = push is a mock that only logs
     email_backend: str = "console"  # console = mock: prints the message to the log
 

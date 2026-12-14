@@ -14,15 +14,24 @@ class Farm {
 }
 
 class Crop {
-  Crop({required this.id, required this.code, required this.nameAr, required this.nameEn, this.category, this.isPerennial = false});
+  Crop({required this.id, required this.code, required this.nameAr, required this.nameEn, this.category, this.isPerennial = false, this.isActive = true});
   final String id, code, nameAr, nameEn;
+  final bool isActive; // false = in the FAO catalogue but not enabled by the admin yet (shown, not selectable)
   final String? category;
   final bool isPerennial;
   String name(bool ar) => ar ? nameAr : nameEn;
 
   factory Crop.fromJson(Map<String, dynamic> j) => Crop(
       id: j['id'] as String, code: j['code'] as String, nameAr: j['name_ar'] as String, nameEn: j['name_en'] as String,
-      category: j['category'] as String?, isPerennial: j['is_perennial'] == true);
+      category: j['category'] as String?, isPerennial: j['is_perennial'] == true, isActive: j['is_active'] != false);
+}
+
+class Tank {
+  Tank({this.levelPct, required this.status, this.updatedAt});
+  final double? levelPct;
+  final String status; // ok | low | empty | stale | unknown
+  final DateTime? updatedAt;
+  factory Tank.fromJson(Map<String, dynamic> j) => Tank(levelPct: asDouble(j['level_pct']), status: j['status'] as String? ?? 'unknown', updatedAt: asDate(j['updated_at']));
 }
 
 class SoilType {
@@ -175,9 +184,10 @@ class WaterUsage {
 }
 
 class NotificationItem {
-  NotificationItem({required this.id, required this.titleAr, required this.bodyAr, this.titleEn, this.bodyEn, this.createdAt, this.readAt, this.data});
+  NotificationItem({required this.id, required this.titleAr, required this.bodyAr, this.titleEn, this.bodyEn, this.createdAt, this.readAt, this.data, this.alertId});
   final String id, titleAr, bodyAr;
   final String? titleEn, bodyEn;
+  final String? alertId; // the alert this notification tells about (so the same alert is not listed twice)
   final DateTime? createdAt, readAt;
   final Map<String, dynamic>? data;
   bool get unread => readAt == null;
@@ -191,11 +201,11 @@ class NotificationItem {
     return 'agri';
   }
 
-  NotificationItem asRead() => NotificationItem(id: id, titleAr: titleAr, bodyAr: bodyAr, titleEn: titleEn, bodyEn: bodyEn, createdAt: createdAt, readAt: DateTime.now(), data: data);
+  NotificationItem asRead() => NotificationItem(id: id, titleAr: titleAr, bodyAr: bodyAr, titleEn: titleEn, bodyEn: bodyEn, createdAt: createdAt, readAt: DateTime.now(), data: data, alertId: alertId);
 
   factory NotificationItem.fromJson(Map<String, dynamic> j) => NotificationItem(
       id: j['id'] as String, titleAr: j['title_ar'] as String, bodyAr: j['body_ar'] as String, titleEn: j['title_en'] as String?, bodyEn: j['body_en'] as String?,
-      createdAt: asDate(j['created_at']), readAt: asDate(j['read_at']), data: j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : null);
+      createdAt: asDate(j['created_at']), readAt: asDate(j['read_at']), data: j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : null, alertId: j['alert_id'] as String?);
 }
 
 class SessionInfo {
@@ -209,10 +219,11 @@ class SessionInfo {
 }
 
 class UserProfile {
-  UserProfile({required this.id, required this.fullName, required this.email, required this.role, required this.mfaEnabled, this.preferredLang});
-  final String id, fullName, email, role;
+  UserProfile({required this.id, required this.fullName, this.email, this.phone, required this.role, required this.mfaEnabled, this.preferredLang});
+  final String id, fullName, role;
+  final String? email, phone; // farmers who signed up themselves have a phone and no email
   final bool mfaEnabled;
   final String? preferredLang;
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
-      id: j['id'] as String, fullName: j['full_name'] as String, email: j['email'] as String, role: j['role'] as String, mfaEnabled: j['mfa_enabled'] == true, preferredLang: j['preferred_lang'] as String?);
+      id: j['id'] as String, fullName: j['full_name'] as String, email: j['email'] as String?, phone: j['phone'] as String?, role: j['role'] as String, mfaEnabled: j['mfa_enabled'] == true, preferredLang: j['preferred_lang'] as String?);
 }

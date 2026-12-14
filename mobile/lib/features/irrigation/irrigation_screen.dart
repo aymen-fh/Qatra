@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/top_bar.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
+import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/ui/widgets.dart';
 import '../../l10n/app_localizations.dart';
@@ -22,10 +24,10 @@ class IrrigationScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final farm = ref.watch(currentFarmProvider);
-    if (farm == null) return Scaffold(appBar: AppBar(title: Text(t.irrigation)), body: EmptyState(icon: Icons.agriculture_rounded, title: t.noFarms));
+    if (farm == null) return Scaffold(appBar: qAppBar(context, title: t.irrigation), body: EmptyState(icon: Icons.agriculture_rounded, title: t.noFarms));
     final zones = ref.watch(zonesProvider(farm.id));
     return Scaffold(
-      appBar: AppBar(title: Text(t.irrigation), actions: [TextButton.icon(onPressed: () => context.push('/usage?farm=${farm.id}'), icon: const Icon(Icons.bar_chart_rounded), label: Text(t.waterUsage))]),
+      appBar: qAppBar(context, title: t.irrigation, actions: [TextButton.icon(onPressed: () => context.push('/usage?farm=${farm.id}'), icon: const Icon(Icons.bar_chart_rounded), label: Text(t.waterUsage))]),
       body: zones.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorState(message: ApiException.from(e).message(t), onRetry: () => ref.invalidate(zonesProvider(farm.id))),
@@ -75,6 +77,24 @@ class _ZoneControl extends ConsumerWidget {
               ? FilledButton.icon(onPressed: zone.mode == 'off' ? null : () => showIrrigateSheet(context, ref, zone), icon: const Icon(Icons.water_drop_rounded), label: Text(t.startIrrigation))
               : FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD74747), foregroundColor: Colors.white), onPressed: () => stopIrrigation(context, ref, zone), icon: const Icon(Icons.stop_rounded), label: Text(t.stopIrrigation)),
         ),
+        const SizedBox(height: 14),
+        Align(alignment: AlignmentDirectional.centerStart, child: Text(t.irrigationMode, style: const TextStyle(fontWeight: FontWeight.w800))),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [ButtonSegment(value: 'auto', label: Text(t.modeAuto)), ButtonSegment(value: 'manual', label: Text(t.modeManual)), ButtonSegment(value: 'off', label: Text(t.modeOff))],
+          selected: {zone.mode},
+          onSelectionChanged: (s) async {
+            try {
+              await ref.read(apiProvider).setMode(zone.id, s.first);
+              await ref.read(zonesProvider(zone.farmId).notifier).refresh();
+            } catch (e) {
+              if (context.mounted) showSnack(context, ApiException.from(e).message(t), error: true);
+            }
+          },
+        ),
+        const SizedBox(height: 6),
+        Align(alignment: AlignmentDirectional.centerStart, child: Text(switch (zone.mode) { 'auto' => t.modeAutoHelp, 'manual' => t.modeManualHelp, _ => t.modeOffHelp }, style: TextStyle(color: tones.muted, fontSize: 12))),
       ]),
     );
   }
@@ -119,7 +139,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
     final tones = context.tones;
     final usage = ref.watch(waterUsageProvider((widget.farmId, period)));
     return Scaffold(
-      appBar: AppBar(title: Text(t.waterUsage)),
+      appBar: qAppBar(context, title: t.waterUsage),
       body: RefreshIndicator(
         onRefresh: () async => ref.invalidate(waterUsageProvider),
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [

@@ -184,6 +184,21 @@ export class Api {
     await this.finish(allowed);
   }
 
+  /** First login of an account that must use MFA: get a TOTP secret with the short-lived mfa token. */
+  async setupMfa(mfaToken: string): Promise<{ secret: string; otpauth_uri: string }> {
+    const r = await this.raw("/auth/mfa/setup", { method: "POST", json: {}, auth: false, headers: { Authorization: `Bearer ${mfaToken}` } });
+    if (!r.ok) throw await this.toError(r);
+    return r.json();
+  }
+
+  /** Confirms the first code from the authenticator app; this also finishes the login. */
+  async enableMfa(mfaToken: string, code: string, allowed: Principal["role"][]) {
+    const r = await this.raw("/auth/mfa/enable", { method: "POST", json: { code }, auth: false, headers: { Authorization: `Bearer ${mfaToken}` } });
+    if (!r.ok) throw await this.toError(r);
+    this.token = (await r.json()).access_token;
+    await this.finish(allowed);
+  }
+
   /** Restores a session after a page reload from the refresh cookie. */
   async restore(allowed: Principal["role"][]): Promise<boolean> {
     if (!(await this.refresh())) return false;
@@ -195,3 +210,5 @@ export class Api {
     this.end();
   }
 }
+
+export { devLogin, devSkip, totp } from "./devSkip";

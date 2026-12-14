@@ -25,7 +25,7 @@
  "mfaHint": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.",
  "verify": "تحقق",
  "secureNote": "البيانات عبر واجهة خلفية آمنة",
- "errInvalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+ "errInvalidCredentials": "رقم الهاتف أو كلمة المرور غير صحيحة.",
  "errLocked": "الحساب مقفل مؤقتاً بسبب محاولات متكررة. حاول لاحقاً.",
  "errNetwork": "تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.",
  "errGeneric": "حدث خطأ غير متوقع. أعد المحاولة.",
@@ -315,5 +315,103 @@
  "valveFault": "عطل في الصمام",
  "sensorOffline": "المستشعر لا يرسل بيانات",
  "lastIrrigation": "آخر ري",
- "nextIrrigation": "الري التالي"
+ "nextIrrigation": "الري التالي",
+ "helpDidntUnderstand": "ما فهمت؟ اشرح لي",
+ "helpTitle": "شرح الإشعار",
+ "helpWhatHappened": "ماذا حدث؟",
+ "helpWhatToDo": "ماذا أفعل؟",
+ "helpUnderstood": "فهمت، شكراً",
+ "helpStillNot": "لسا ما فهمت",
+ "helpAskTitle": "اسأل بكلمتك",
+ "helpAskHint": "اكتب سؤالك هنا...",
+ "helpAskSend": "اسأل",
+ "helpQuick1": "هل في خطر؟",
+ "helpQuick2": "ماذا أفعل؟",
+ "helpQuick3": "ماذا يعني هذا؟",
+ "helpAnswer": "الجواب",
+ "helpAiNote": "جواب المساعد الذكي",
+ "helpNoAnswer": "ما قدرت أجاوب بثقة على سؤالك. الأفضل تتواصل مع المدير.",
+ "helpContactAdmin": "تواصل مع المدير",
+ "helpAdminNotified": "تم إبلاغ المدير، وسيتواصل معك قريباً.",
+ "helpFailed": "تعذّر تحميل الشرح، حاول مرة ثانية.",
+ "irrigationOnlyHere": "كل التحكم بالري في هذه الصفحة فقط",
+ "modeHelpShort": "كيف يعمل الري في هذه المنطقة؟",
+ "helpContactHint": "لا بأس. أفضل من يساعدك الآن هو المدير، اضغط الزر وسيتواصل معك.",
+ "flowTitle": "مخطط التدفق",
+ "flowHint": "اضغط أرقام الصمامات للتحكم بها، ويمكنك اختيار أكثر من صمام",
+ "addPathCrop": "إضافة مسار ري ومحصول",
+ "valveNumber": "صمام {n}",
+ "@valveNumber": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "flowNoCrop": "بدون محصول",
+ "flowDetails": "تفاصيل المنطقة",
+ "flowRunning": "جاري الري الآن",
+ "flowClosed": "الصمام مغلق",
+ "seasonChecking": "جارٍ فحص موسم الزراعة…",
+ "seasonWarnTitle": "وقت الزراعة غير مناسب",
+ "plantAnyway": "أزرع رغم ذلك",
+ "chooseOtherDate": "تغيير التاريخ",
+ "plantingDateToday": "تاريخ الزراعة (الافتراضي اليوم)",
+ "cropNotEnabled": "غير مفعّل بعد — يفعّله المشرف",
+ "waterTank": "خزان المياه",
+ "tankOk": "المستوى جيد",
+ "tankLow": "المستوى منخفض",
+ "tankEmpty": "الخزان فارغ تقريباً",
+ "tankStale": "لا قراءة حديثة من الحساس",
+ "tankUnknown": "لا توجد قراءة بعد",
+ "tankSensorNote": "من حساس مستوى الماء، يتحدّث تلقائياً",
+ "valvesSelected": "{n} صمامات محددة",
+ "@valvesSelected": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "startSelected": "بدء الري للمحدد",
+ "stopRunning": "إيقاف الجاري",
+ "multiIrrigationTitle": "ري عدة صمامات معاً",
+ "sharedPumpNote": "المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل منطقة ماء أقل من المعتاد.",
+ "multiSent": "تم إرسال أمر الري لـ {n} صمامات",
+ "@multiSent": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "multiPartial": "تعذّر بدء {n} من الصمامات: {why}",
+ "@multiPartial": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   },
+   "why": {
+    "type": "String"
+   }
+  }
+ },
+ "phoneNumber": "رقم الهاتف",
+ "phoneHint": "مثال: 0912345678",
+ "invalidPhone": "أدخل رقم هاتف صحيح (مثال: 0912345678)",
+ "noAccount": "ليس لديك حساب؟",
+ "createAccount": "إنشاء حساب",
+ "haveAccount": "لديك حساب؟",
+ "signupTitle": "إنشاء حساب جديد",
+ "signupSubtitle": "سجّل برقم هاتفك لتبدأ بإدارة مزرعتك.",
+ "fullName": "الاسم الكامل",
+ "nameRequired": "أدخل اسمك",
+ "confirmPassword": "تأكيد كلمة المرور",
+ "passwordsDontMatch": "كلمتا المرور غير متطابقتين",
+ "passwordRules": "10 أحرف على الأقل، وفيها حرف كبير وحرف صغير ورقم",
+ "weakPassword": "كلمة المرور ضعيفة: 10 أحرف على الأقل، وفيها حرف كبير وصغير ورقم",
+ "phoneExists": "هذا الرقم مسجّل من قبل. سجّل الدخول بدلاً من ذلك.",
+ "tooManySignups": "محاولات كثيرة لإنشاء حسابات. حاول بعد ساعة.",
+ "forgotByPhone": "استعادة كلمة المرور برسالة نصية غير متاحة بعد. تواصل مع مشرف النظام ليعيد تعيينها لك.",
+ "skipLogin": "تخطي تسجيل الدخول (للتجربة فقط)"
 }

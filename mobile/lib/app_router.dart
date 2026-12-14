@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/floating_nav.dart';
 import 'features/alerts/alerts_screen.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/signup_screen.dart';
 import 'features/farms/farms_screens.dart';
 import 'features/farms/home_screen.dart';
 import 'features/farms/providers.dart';
@@ -32,7 +34,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final auth = ref.read(authProvider);
       if (auth.isLoading) return state.matchedLocation == '/splash' ? null : '/splash';
       final signedIn = auth.valueOrNull?.authenticated ?? false;
-      final atLogin = state.matchedLocation == '/login';
+      final atLogin = state.matchedLocation == '/login' || state.matchedLocation == '/signup';
       if (!signedIn) return atLogin ? null : '/login';
       if (atLogin || state.matchedLocation == '/splash') return '/';
       return null;
@@ -40,16 +42,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/signup', builder: (_, _) => const SignupScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const HomeScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/farms', builder: (_, _) => const FarmsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/irrigation', builder: (_, _) => const IrrigationScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/alerts', builder: (_, _) => const AlertsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/more', builder: (_, _) => const MoreScreen())]),
         ],
       ),
+      GoRoute(parentNavigatorKey: _rootKey, path: '/alerts', builder: (_, _) => const AlertsScreen()),
       GoRoute(parentNavigatorKey: _rootKey, path: '/farms/new', builder: (_, _) => const FarmFormScreen()),
       GoRoute(parentNavigatorKey: _rootKey, path: '/farms/:id', builder: (_, s) => FarmDetailScreen(farmId: s.pathParameters['id']!)),
       GoRoute(parentNavigatorKey: _rootKey, path: '/farms/:id/edit', builder: (_, s) => FarmFormScreen(farmId: s.pathParameters['id'])),
@@ -71,18 +74,17 @@ class _Shell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     ref.watch(liveBinderProvider); // keeps the WebSocket subscribed to the current farm/zones
-    final unread = ref.watch(notificationsProvider).valueOrNull?.unread ?? 0;
+    ref.watch(notificationsProvider); // keeps the unread count fresh for the bell in every top bar
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: FloatingNavBar(
         selectedIndex: shell.currentIndex,
-        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        destinations: [
-          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: t.home),
-          NavigationDestination(icon: const Icon(Icons.agriculture_outlined), selectedIcon: const Icon(Icons.agriculture_rounded), label: t.farms),
-          NavigationDestination(icon: const Icon(Icons.water_drop_outlined), selectedIcon: const Icon(Icons.water_drop_rounded), label: t.irrigation),
-          NavigationDestination(icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications_none_rounded)), selectedIcon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications_rounded)), label: t.alerts),
-          NavigationDestination(icon: const Icon(Icons.menu_rounded), selectedIcon: const Icon(Icons.menu_open_rounded), label: t.more),
+        onSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        items: [
+          NavItem(icon: Icons.home_outlined, selectedIcon: Icons.home_rounded, label: t.home),
+          NavItem(icon: Icons.agriculture_outlined, selectedIcon: Icons.agriculture_rounded, label: t.farms),
+          NavItem(icon: Icons.water_drop_outlined, selectedIcon: Icons.water_drop_rounded, label: t.irrigation),
+          NavItem(icon: Icons.menu_rounded, selectedIcon: Icons.menu_rounded, label: t.more),
         ],
       ),
     );

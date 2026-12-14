@@ -25,7 +25,7 @@
  "mfaHint": "Enter the 6-digit code from your authenticator app.",
  "verify": "Verify",
  "secureNote": "Data via secure Backend API",
- "errInvalidCredentials": "Incorrect email or password.",
+ "errInvalidCredentials": "Incorrect phone number or password.",
  "errLocked": "Account temporarily locked after repeated attempts. Try again later.",
  "errNetwork": "Cannot reach the server. Check your connection and try again.",
  "errGeneric": "Something went wrong. Please try again.",
@@ -214,5 +214,103 @@
  "valveFault": "Valve fault",
  "sensorOffline": "Sensor is not reporting",
  "lastIrrigation": "Last irrigation",
- "nextIrrigation": "Next irrigation"
+ "nextIrrigation": "Next irrigation",
+ "helpDidntUnderstand": "Didn't understand? Explain",
+ "helpTitle": "Notification explained",
+ "helpWhatHappened": "What happened?",
+ "helpWhatToDo": "What should I do?",
+ "helpUnderstood": "Got it, thanks",
+ "helpStillNot": "I still don't understand",
+ "helpAskTitle": "Ask in your own words",
+ "helpAskHint": "Type your question...",
+ "helpAskSend": "Ask",
+ "helpQuick1": "Is it dangerous?",
+ "helpQuick2": "What should I do?",
+ "helpQuick3": "What does it mean?",
+ "helpAnswer": "Answer",
+ "helpAiNote": "Answer from the smart assistant",
+ "helpNoAnswer": "I could not answer that with confidence. Please contact the admin.",
+ "helpContactAdmin": "Contact the admin",
+ "helpAdminNotified": "The admin has been notified and will contact you soon.",
+ "helpFailed": "Could not load the explanation, please try again.",
+ "irrigationOnlyHere": "All irrigation control is on this page only",
+ "modeHelpShort": "How does irrigation work in this zone?",
+ "helpContactHint": "No problem. The admin is the best person to help you now: tap the button and they will contact you.",
+ "flowTitle": "Flow diagram",
+ "flowHint": "Tap valve numbers to control them; you can pick more than one",
+ "addPathCrop": "Add irrigation path & crop",
+ "valveNumber": "Valve {n}",
+ "@valveNumber": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "flowNoCrop": "No crop",
+ "flowDetails": "Zone details",
+ "flowRunning": "Irrigating now",
+ "flowClosed": "Valve closed",
+ "seasonChecking": "Checking planting season…",
+ "seasonWarnTitle": "Not a good time to plant",
+ "plantAnyway": "Plant anyway",
+ "chooseOtherDate": "Change date",
+ "plantingDateToday": "Planting date (default today)",
+ "cropNotEnabled": "Not enabled yet — the admin turns it on",
+ "waterTank": "Water tank",
+ "tankOk": "Level is good",
+ "tankLow": "Level is low",
+ "tankEmpty": "Tank almost empty",
+ "tankStale": "No recent sensor reading",
+ "tankUnknown": "No reading yet",
+ "tankSensorNote": "From the water-level sensor, updates automatically",
+ "valvesSelected": "{n} valves selected",
+ "@valvesSelected": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "startSelected": "Start irrigation for selected",
+ "stopRunning": "Stop running",
+ "multiIrrigationTitle": "Irrigate several valves together",
+ "sharedPumpNote": "There is one pump, so its flow is shared between the open valves; each zone may get less water than usual.",
+ "multiSent": "Irrigation sent for {n} valves",
+ "@multiSent": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   }
+  }
+ },
+ "multiPartial": "{n} valve(s) could not start: {why}",
+ "@multiPartial": {
+  "placeholders": {
+   "n": {
+    "type": "int"
+   },
+   "why": {
+    "type": "String"
+   }
+  }
+ },
+ "phoneNumber": "Phone number",
+ "phoneHint": "e.g. 0912345678",
+ "invalidPhone": "Enter a valid phone number (e.g. 0912345678)",
+ "noAccount": "No account?",
+ "createAccount": "Create account",
+ "haveAccount": "Already have an account?",
+ "signupTitle": "Create a new account",
+ "signupSubtitle": "Sign up with your phone number to start managing your farm.",
+ "fullName": "Full name",
+ "nameRequired": "Enter your name",
+ "confirmPassword": "Confirm password",
+ "passwordsDontMatch": "Passwords do not match",
+ "passwordRules": "At least 10 characters, with an uppercase letter, a lowercase letter and a digit",
+ "weakPassword": "Weak password: at least 10 characters, with upper and lower case letters and a digit",
+ "phoneExists": "This number is already registered. Sign in instead.",
+ "tooManySignups": "Too many sign-ups. Try again in an hour.",
+ "forgotByPhone": "Password recovery by SMS is not available yet. Contact the system administrator to reset it for you.",
+ "skipLogin": "Skip sign-in (testing only)"
 }

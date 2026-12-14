@@ -1,4 +1,4 @@
-import { Api, errorMessage } from "@qatra/api-client";
+import { Api, errorMessage, totp } from "@qatra/api-client";
 import { ToastHost } from "@qatra/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -44,6 +44,25 @@ describe("security dashboard", () => {
     fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "pw" } });
     fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول" }));
     expect(await screen.findByLabelText(/رمز التحقق/)).toBeInTheDocument();
+  });
+  it("first login: shows the MFA secret, then enables MFA with the mfa token and finishes the login", async () => {
+    mockFetch({ "POST /auth/login": () => json({ mfa_required: false, mfa_setup_required: true, mfa_token: "m" }),
+      "POST /auth/mfa/setup": () => json({ secret: "ABCDEFGHIJKLMNOP", otpauth_uri: "otpauth://totp/Qatra:s?secret=ABCDEFGHIJKLMNOP" }),
+      "POST /auth/mfa/enable": () => json({ access_token: "t" }), "GET /auth/me": () => json({ id: "1", role: "super_admin", full_name: "x", email: "s@x.com", mfa_enabled: true }) });
+    wrap(<Login />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "s@x.com" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول" }));
+    expect(await screen.findByText("ABCD EFGH IJKL MNOP")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/رمز التحقق/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "تفعيل والدخول" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/auth/mfa/enable") && c.body.code === "123456")).toBe(true));
+    const enable = (vi.mocked(fetch).mock.calls.find(([u]) => String(u).endsWith("/auth/mfa/enable"))![1] as RequestInit).headers as Headers;
+    expect(enable.get("Authorization")).toBe("Bearer m");
+  });
+  it("dev-skip TOTP matches the RFC 6238 test vector", async () => {
+    expect(await totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59_000)).toBe("287082");
+    expect(await totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1111111109_000)).toBe("081804");
   });
   it("case workflow offers only legal transitions", () => {
     expect(NEXT_STATUS.open).not.toContain("recovered");

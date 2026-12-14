@@ -13,8 +13,8 @@ class User(Base):
     __tablename__ = "users"
     id: Mapped[uuid.UUID] = uuid_pk()
     full_name: Mapped[str] = mapped_column(String(200))
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
-    phone: Mapped[str | None] = mapped_column(String(40))
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True)  # optional: farmers may sign up with a phone only
+    phone: Mapped[str | None] = mapped_column(String(40), unique=True, index=True)  # E.164
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(enum_type("user_role", *ROLES), index=True)
     status: Mapped[str] = mapped_column(enum_type("user_status", "active", "locked", "disabled"), default="active")

@@ -251,7 +251,7 @@ abstract class AppLocalizations {
   /// No description provided for @errInvalidCredentials.
   ///
   /// In ar, this message translates to:
-  /// **'البريد الإلكتروني أو كلمة المرور غير صحيحة.'**
+  /// **'رقم الهاتف أو كلمة المرور غير صحيحة.'**
   String get errInvalidCredentials;
 
   /// No description provided for @errLocked.
@@ -1387,6 +1387,408 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الري التالي'**
   String get nextIrrigation;
+
+  /// No description provided for @helpDidntUnderstand.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما فهمت؟ اشرح لي'**
+  String get helpDidntUnderstand;
+
+  /// No description provided for @helpTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'شرح الإشعار'**
+  String get helpTitle;
+
+  /// No description provided for @helpWhatHappened.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماذا حدث؟'**
+  String get helpWhatHappened;
+
+  /// No description provided for @helpWhatToDo.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماذا أفعل؟'**
+  String get helpWhatToDo;
+
+  /// No description provided for @helpUnderstood.
+  ///
+  /// In ar, this message translates to:
+  /// **'فهمت، شكراً'**
+  String get helpUnderstood;
+
+  /// No description provided for @helpStillNot.
+  ///
+  /// In ar, this message translates to:
+  /// **'لسا ما فهمت'**
+  String get helpStillNot;
+
+  /// No description provided for @helpAskTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسأل بكلمتك'**
+  String get helpAskTitle;
+
+  /// No description provided for @helpAskHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب سؤالك هنا...'**
+  String get helpAskHint;
+
+  /// No description provided for @helpAskSend.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسأل'**
+  String get helpAskSend;
+
+  /// No description provided for @helpQuick1.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل في خطر؟'**
+  String get helpQuick1;
+
+  /// No description provided for @helpQuick2.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماذا أفعل؟'**
+  String get helpQuick2;
+
+  /// No description provided for @helpQuick3.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماذا يعني هذا؟'**
+  String get helpQuick3;
+
+  /// No description provided for @helpAnswer.
+  ///
+  /// In ar, this message translates to:
+  /// **'الجواب'**
+  String get helpAnswer;
+
+  /// No description provided for @helpAiNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'جواب المساعد الذكي'**
+  String get helpAiNote;
+
+  /// No description provided for @helpNoAnswer.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما قدرت أجاوب بثقة على سؤالك. الأفضل تتواصل مع المدير.'**
+  String get helpNoAnswer;
+
+  /// No description provided for @helpContactAdmin.
+  ///
+  /// In ar, this message translates to:
+  /// **'تواصل مع المدير'**
+  String get helpContactAdmin;
+
+  /// No description provided for @helpAdminNotified.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم إبلاغ المدير، وسيتواصل معك قريباً.'**
+  String get helpAdminNotified;
+
+  /// No description provided for @helpFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تحميل الشرح، حاول مرة ثانية.'**
+  String get helpFailed;
+
+  /// No description provided for @irrigationOnlyHere.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل التحكم بالري في هذه الصفحة فقط'**
+  String get irrigationOnlyHere;
+
+  /// No description provided for @modeHelpShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'كيف يعمل الري في هذه المنطقة؟'**
+  String get modeHelpShort;
+
+  /// No description provided for @helpContactHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا بأس. أفضل من يساعدك الآن هو المدير، اضغط الزر وسيتواصل معك.'**
+  String get helpContactHint;
+
+  /// No description provided for @flowTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مخطط التدفق'**
+  String get flowTitle;
+
+  /// No description provided for @flowHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اضغط أرقام الصمامات للتحكم بها، ويمكنك اختيار أكثر من صمام'**
+  String get flowHint;
+
+  /// No description provided for @addPathCrop.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة مسار ري ومحصول'**
+  String get addPathCrop;
+
+  /// No description provided for @valveNumber.
+  ///
+  /// In ar, this message translates to:
+  /// **'صمام {n}'**
+  String valveNumber(int n);
+
+  /// No description provided for @flowNoCrop.
+  ///
+  /// In ar, this message translates to:
+  /// **'بدون محصول'**
+  String get flowNoCrop;
+
+  /// No description provided for @flowDetails.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفاصيل المنطقة'**
+  String get flowDetails;
+
+  /// No description provided for @flowRunning.
+  ///
+  /// In ar, this message translates to:
+  /// **'جاري الري الآن'**
+  String get flowRunning;
+
+  /// No description provided for @flowClosed.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصمام مغلق'**
+  String get flowClosed;
+
+  /// No description provided for @seasonChecking.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ فحص موسم الزراعة…'**
+  String get seasonChecking;
+
+  /// No description provided for @seasonWarnTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'وقت الزراعة غير مناسب'**
+  String get seasonWarnTitle;
+
+  /// No description provided for @plantAnyway.
+  ///
+  /// In ar, this message translates to:
+  /// **'أزرع رغم ذلك'**
+  String get plantAnyway;
+
+  /// No description provided for @chooseOtherDate.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيير التاريخ'**
+  String get chooseOtherDate;
+
+  /// No description provided for @plantingDateToday.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ الزراعة (الافتراضي اليوم)'**
+  String get plantingDateToday;
+
+  /// No description provided for @cropNotEnabled.
+  ///
+  /// In ar, this message translates to:
+  /// **'غير مفعّل بعد — يفعّله المشرف'**
+  String get cropNotEnabled;
+
+  /// No description provided for @waterTank.
+  ///
+  /// In ar, this message translates to:
+  /// **'خزان المياه'**
+  String get waterTank;
+
+  /// No description provided for @tankOk.
+  ///
+  /// In ar, this message translates to:
+  /// **'المستوى جيد'**
+  String get tankOk;
+
+  /// No description provided for @tankLow.
+  ///
+  /// In ar, this message translates to:
+  /// **'المستوى منخفض'**
+  String get tankLow;
+
+  /// No description provided for @tankEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخزان فارغ تقريباً'**
+  String get tankEmpty;
+
+  /// No description provided for @tankStale.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا قراءة حديثة من الحساس'**
+  String get tankStale;
+
+  /// No description provided for @tankUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد قراءة بعد'**
+  String get tankUnknown;
+
+  /// No description provided for @tankSensorNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'من حساس مستوى الماء، يتحدّث تلقائياً'**
+  String get tankSensorNote;
+
+  /// No description provided for @valvesSelected.
+  ///
+  /// In ar, this message translates to:
+  /// **'{n} صمامات محددة'**
+  String valvesSelected(int n);
+
+  /// No description provided for @startSelected.
+  ///
+  /// In ar, this message translates to:
+  /// **'بدء الري للمحدد'**
+  String get startSelected;
+
+  /// No description provided for @stopRunning.
+  ///
+  /// In ar, this message translates to:
+  /// **'إيقاف الجاري'**
+  String get stopRunning;
+
+  /// No description provided for @multiIrrigationTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ري عدة صمامات معاً'**
+  String get multiIrrigationTitle;
+
+  /// No description provided for @sharedPumpNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل منطقة ماء أقل من المعتاد.'**
+  String get sharedPumpNote;
+
+  /// No description provided for @multiSent.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم إرسال أمر الري لـ {n} صمامات'**
+  String multiSent(int n);
+
+  /// No description provided for @multiPartial.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر بدء {n} من الصمامات: {why}'**
+  String multiPartial(int n, String why);
+
+  /// No description provided for @phoneNumber.
+  ///
+  /// In ar, this message translates to:
+  /// **'رقم الهاتف'**
+  String get phoneNumber;
+
+  /// No description provided for @phoneHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثال: 0912345678'**
+  String get phoneHint;
+
+  /// No description provided for @invalidPhone.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل رقم هاتف صحيح (مثال: 0912345678)'**
+  String get invalidPhone;
+
+  /// No description provided for @noAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'ليس لديك حساب؟'**
+  String get noAccount;
+
+  /// No description provided for @createAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنشاء حساب'**
+  String get createAccount;
+
+  /// No description provided for @haveAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'لديك حساب؟'**
+  String get haveAccount;
+
+  /// No description provided for @signupTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنشاء حساب جديد'**
+  String get signupTitle;
+
+  /// No description provided for @signupSubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل برقم هاتفك لتبدأ بإدارة مزرعتك.'**
+  String get signupSubtitle;
+
+  /// No description provided for @fullName.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاسم الكامل'**
+  String get fullName;
+
+  /// No description provided for @nameRequired.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل اسمك'**
+  String get nameRequired;
+
+  /// No description provided for @confirmPassword.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد كلمة المرور'**
+  String get confirmPassword;
+
+  /// No description provided for @passwordsDontMatch.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمتا المرور غير متطابقتين'**
+  String get passwordsDontMatch;
+
+  /// No description provided for @passwordRules.
+  ///
+  /// In ar, this message translates to:
+  /// **'10 أحرف على الأقل، وفيها حرف كبير وحرف صغير ورقم'**
+  String get passwordRules;
+
+  /// No description provided for @weakPassword.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور ضعيفة: 10 أحرف على الأقل، وفيها حرف كبير وصغير ورقم'**
+  String get weakPassword;
+
+  /// No description provided for @phoneExists.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذا الرقم مسجّل من قبل. سجّل الدخول بدلاً من ذلك.'**
+  String get phoneExists;
+
+  /// No description provided for @tooManySignups.
+  ///
+  /// In ar, this message translates to:
+  /// **'محاولات كثيرة لإنشاء حسابات. حاول بعد ساعة.'**
+  String get tooManySignups;
+
+  /// No description provided for @forgotByPhone.
+  ///
+  /// In ar, this message translates to:
+  /// **'استعادة كلمة المرور برسالة نصية غير متاحة بعد. تواصل مع مشرف النظام ليعيد تعيينها لك.'**
+  String get forgotByPhone;
+
+  /// No description provided for @skipLogin.
+  ///
+  /// In ar, this message translates to:
+  /// **'تخطي تسجيل الدخول (للتجربة فقط)'**
+  String get skipLogin;
 }
 
 class _AppLocalizationsDelegate

@@ -45,7 +45,12 @@ export function connectFeed(onMsg: (m: any) => void, onState?: (up: boolean) => 
     ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?token=${encodeURIComponent(tok)}`);
     ws.onopen = () => { delay = 1000; onState?.(true); ws!.send(JSON.stringify({ subscribe: ["security"] })); };
     ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch { /* ignore */ } };
-    ws.onclose = () => { onState?.(false); if (!stop) setTimeout(open, (delay = Math.min(delay * 2, 15000))); };
+    ws.onclose = (e) => {
+      onState?.(false);
+      if (stop) return;
+      const again = () => setTimeout(open, (delay = Math.min(delay * 2, 15000)));
+      if (e.code === 4401) void api.refresh().finally(again); else again(); // expired token: renew it before reconnecting
+    };
   };
   open();
   return () => { stop = true; ws?.close(); };

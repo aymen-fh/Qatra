@@ -12,7 +12,7 @@ export function Cases() {
   const r = useGet<List<any>>([], "/security/cases", { status, severity: sev, limit: 25, offset }, { refetchInterval: 20_000 });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">القضايا الأمنية</h1>
+      <h1 className="page-title" data-eyebrow="المراقبة">القضايا الأمنية</h1>
       <Card actions={<>
         <Select aria-label="الحالة" className="!w-auto !py-1.5" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}><option value="">كل الحالات</option>{Object.entries(CASE_STATUS_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select aria-label="الخطورة" className="!w-auto !py-1.5" value={sev} onChange={(e) => { setSev(e.target.value); setOffset(0); }}><option value="">كل المستويات</option>{Object.entries(SEV_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></>}>
@@ -82,7 +82,7 @@ export function CaseDetail() {
   const closed = d.status === "closed" || d.status === "false_positive";
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2"><Link to="/cases" className="text-sm text-brand-600">← القضايا</Link><h1 className="text-xl font-extrabold"><Num>{d.case_number}</Num> · {d.title}</h1></div>
+      <div className="flex flex-wrap items-center gap-2"><Link to="/cases" className="text-sm text-brand-600">← القضايا</Link><h1 className="page-title" data-eyebrow="المراقبة"><Num>{d.case_number}</Num> · {d.title}</h1></div>
       <div className="flex flex-wrap gap-2"><Badge tone={sevTone(d.severity)}>{SEV_AR[d.severity]}</Badge><Badge tone="blue">{CASE_STATUS_AR[d.status]}</Badge><Badge>{ATTACK_AR[d.attack_type] ?? d.attack_type}</Badge>
         {d.ai_confidence != null && <Badge>ثقة الذكاء الاصطناعي <Num>{Math.round(d.ai_confidence * 100)}%</Num></Badge>}{d.src_ips.map((ip: string) => <Badge key={ip}><Num>{ip}</Num></Badge>)}</div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -101,7 +101,7 @@ export function CaseDetail() {
       <Card title="الإجراءات المتخذة" actions={!closed && <Button variant="outline" onClick={() => setBlk("")}>حجب IP يدوياً</Button>}>
         <Table rows={d.actions} rowKey={(a: any) => a.id} empty="لا توجد إجراءات" cols={[
           { header: "الإجراء", cell: (a: any) => ACTION_AR[a.action] ?? a.action }, { header: "النوع", cell: (a: any) => (a.automatic ? "تلقائي" : "يدوي") },
-          { header: "الحالة", cell: (a: any) => <Badge tone={a.status === "done" ? "green" : a.status === "failed" ? "red" : "gray"}>{a.status}</Badge> }, { header: "النتيجة", cell: (a: any) => a.result ?? "—" },
+          { header: "الحالة", cell: (a: any) => <Badge tone={a.status === "done" ? "green" : a.status === "failed" ? "red" : "gray"}>{({ done: "تم", failed: "فشل", pending: "قيد التنفيذ", reverted: "تم التراجع" } as Record<string, string>)[a.status] ?? a.status}</Badge> }, { header: "النتيجة", cell: (a: any) => a.result ?? "—" },
           { header: "الوقت", cell: (a: any) => ago(a.executed_at) }, { header: "", cell: (a: any) => a.status === "done" && ["block_ip", "lock_account", "rate_limit_ip", "quarantine_device", "notify"].includes(a.action) ? <Button variant="outline" onClick={() => setRevert(a)}>تراجع</Button> : null }]} />
       </Card>
       <Card title="خزنة الأدلة" actions={<Button variant="outline" disabled={collect.isPending} onClick={() => collect.mutate()}>جمع أدلة إضافية</Button>}>

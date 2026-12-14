@@ -22,6 +22,8 @@ class Telemetry(BaseModel):
     soil_pct: float | None = None
     air_temp_c: float | None = None
     air_hum_pct: float | None = None
+    tank_raw: int | None = None   # water level sensor (on the pump controller): raw ADC
+    tank_pct: float | None = None  # the node's own estimate when the tank is not calibrated yet
     rssi: int | None = None
     fw: str | None = None
 
@@ -107,6 +109,11 @@ class Ingest:
                 value = m.air_temp_c
             elif sensor["kind"] == "air_humidity":
                 value = m.air_hum_pct
+            elif sensor["kind"] == "water_level":
+                raw = m.tank_raw
+                value = calibrated_soil_pct(m.tank_raw, sensor["calib_dry_raw"], sensor["calib_wet_raw"]) if m.tank_raw is not None else None  # dry_raw = empty, wet_raw = full
+                if value is None:
+                    value = m.tank_pct
             if value is None:
                 continue
             quality = self._quality(sensor, value, m.ts)
@@ -119,7 +126,7 @@ class Ingest:
 
     def _quality(self, sensor, value: float, ts: float) -> str:
         kind, lo, hi = sensor["kind"], sensor["min_valid"], sensor["max_valid"]
-        physical = {"soil_moisture": (0, 100), "air_temperature": (-40, 80), "air_humidity": (0, 100)}[kind]
+        physical = {"soil_moisture": (0, 100), "air_temperature": (-40, 80), "air_humidity": (0, 100), "water_level": (0, 100)}[kind]
         if value != value or not (physical[0] <= value <= physical[1]):
             return "invalid"
         if lo is not None and hi is not None and not (lo <= value <= hi):
@@ -134,6 +141,11 @@ class Ingest:
     # ---------- helpers used by the decision engine / API ----------
     def latest(self, zone_id: str, kind: str = "soil_moisture"):
         return self.db.one("SELECT * FROM sensor_readings WHERE zone_id=? AND kind=? ORDER BY recorded_at DESC LIMIT 1", (zone_id, kind))
+
+    def tank_level(self, max_age_s: float = 900) -> float | None:
+        """Latest fresh tank level in percent, or None when there is no sensor / no recent reading (then nothing is blocked)."""
+        r = self.db.one("SELECT value, recorded_at FROM sensor_readings WHERE kind='water_level' AND quality='ok' ORDER BY recorded_at DESC LIMIT 1")
+        return r["value"] if r and self.now() - r["recorded_at"] <= max_age_s else None
 
     def stale_devices(self) -> list[str]:
         """Sensor nodes silent for more than stale_sensor_s: raises one alert each."""

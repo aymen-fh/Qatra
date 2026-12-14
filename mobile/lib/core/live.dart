@@ -75,12 +75,14 @@ class LiveService {
 
   Future<void> _lost(int? code) async {
     _ping?.cancel();
+    final neverOpened = !isConnected;
     if (isConnected) {
       isConnected = false;
       _connected.add(false);
     }
     if (!_running) return;
-    if (code == 4401) await _session.refresh(); // token expired or revoked: get a new one before reconnecting
+    // token expired or revoked: get a new one before reconnecting. A refused handshake (no close code on web) is treated the same after a retry.
+    if (code == 4401 || (neverOpened && _attempt >= 1)) await _session.refresh();
     _scheduleRetry();
   }
 

@@ -32,7 +32,7 @@ export function useTheme() {
 
 // ---- primitives ----------------------------------------------------------------------------------------------------------------------
 export const Card = ({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={cx("rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900", className)}>
+  <section className={cx("q-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900", className)}>
     {(title || actions) && <header className="mb-3 flex items-center justify-between gap-2"><h2 className="font-bold">{title}</h2><div className="flex gap-2">{actions}</div></header>}
     {children}
   </section>
@@ -40,14 +40,14 @@ export const Card = ({ title, actions, children, className }: { title?: ReactNod
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "outline" };
 export const Button = ({ variant = "primary", className, ...p }: BtnProps) => (
-  <button type="button" {...p} className={cx("inline-flex items-center justify-center gap-1 rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+  <button type="button" {...p} className={cx(`q-btn q-btn-${variant}`, "inline-flex items-center justify-center gap-1 rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
     variant === "primary" && "bg-brand-600 text-white hover:bg-brand-700",
     variant === "danger" && "bg-red-600 text-white hover:bg-red-700",
     variant === "outline" && "border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800",
     variant === "ghost" && "hover:bg-slate-100 dark:hover:bg-slate-800", className)} />
 );
 
-const inputCls = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-950";
+const inputCls = "q-input w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-950";
 export const Field = ({ label, error, hint, children }: { label: string; error?: string | null; hint?: string; children: ReactNode }) => (
   <label className="block text-sm"><span className="mb-1 block font-medium">{label}</span>{children}
     {hint && !error && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
@@ -62,7 +62,7 @@ const TONES = {
   gray: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
 };
 export const Badge = ({ tone = "gray", children }: { tone?: keyof typeof TONES; children: ReactNode }) => (
-  <span className={cx("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", TONES[tone])}>{children}</span>
+  <span className={cx(`q-badge q-badge-${tone}`, "inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", TONES[tone])}>{children}</span>
 );
 
 export const Stat = ({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) => (
@@ -76,7 +76,7 @@ export function Table<T>({ rows, cols, rowKey, empty = "لا توجد بيانا
   if (!rows.length) return <EmptyState text={empty} />;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="q-table w-full text-sm">
         <thead><tr className="border-b border-slate-200 text-start text-xs text-slate-500 dark:border-slate-800">{cols.map((c) => <th key={c.header} className="px-3 py-2 text-start font-semibold">{c.header}</th>)}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={rowKey(r)} onClick={onRow ? () => onRow(r) : undefined} className={cx("border-b border-slate-100 last:border-0 dark:border-slate-800/60", onRow && "cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40")}>
@@ -101,7 +101,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
+      <div role="dialog" aria-modal="true" aria-label={title} className="q-modal max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
         <h3 className="mb-4 text-lg font-bold">{title}</h3>{children}
         {footer && <div className="mt-5 flex justify-end gap-2">{footer}</div>}
       </div>
@@ -158,3 +158,5 @@ export function Pager({ total, limit, offset, onChange }: { total: number; limit
     </div>
   );
 }
+
+export * from "./design";

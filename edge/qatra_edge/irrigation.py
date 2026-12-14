@@ -26,6 +26,7 @@ class IrrigationController:
         self.tasks: dict[str, asyncio.Task] = {}
         self.stop_reasons: dict[str, str] = {}
         self.estopped = False
+        self.tank_level: Callable[[], float | None] = lambda: None  # wired to Ingest.tank_level by the app
 
     # ---------- public ----------
     def start_irrigation(self, zone_id: str, duration_s: float, trigger: str = "manual", actor: str = "system", event_id: str | None = None) -> tuple[str, asyncio.Task]:
@@ -39,6 +40,9 @@ class IrrigationController:
             raise IrrigationRefused(f"zone_mode_{zone['mode']}")
         if zone_id in self.tasks:
             raise IrrigationRefused("zone_already_running")
+        level = self.tank_level()
+        if level is not None and level < self.cfg.tank_min_pct:
+            raise IrrigationRefused("tank_empty")  # never run the pump dry
         cap = min(float(zone["max_runtime_min"] or 10) * 60, float(self.db.one("SELECT max_runtime_min FROM pumps LIMIT 1")["max_runtime_min"] or 10) * 60)
         duration_s = max(0.0, min(duration_s, cap))
         ev = event_id or str(uuid.uuid4())

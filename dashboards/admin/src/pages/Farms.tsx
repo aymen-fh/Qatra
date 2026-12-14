@@ -49,7 +49,7 @@ export function Farms() {
   const nav = useNavigate();
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-xl font-extrabold">المزارع والمناطق</h1><Button onClick={() => setAdding(true)}>+ إضافة مزرعة</Button></div>
+      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="الزراعة">المزارع والمناطق</h1><Button onClick={() => setAdding(true)}>+ إضافة مزرعة</Button></div>
       <Card>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر تحميل المزارع." onRetry={() => r.refetch()} /> : (<>
           <Table rows={r.data!.items} rowKey={(f) => f.id} onRow={(f) => nav(`/farms/${f.id}`)} empty="لا توجد مزارع" cols={[
@@ -126,7 +126,7 @@ export function FarmDetail() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><Link to="/farms" className="text-sm text-brand-600">← المزارع</Link><h1 className="text-xl font-extrabold">{farm.name}</h1>
+        <div><Link to="/farms" className="text-sm text-brand-600">← المزارع</Link><h1 className="page-title" data-eyebrow="الزراعة">{farm.name}</h1>
           <p className="text-sm text-slate-500">المالك: {farm.owner_name} · {farm.location_text ?? "—"} · <Num>{fmtNum(farm.area_m2)}</Num> م²</p></div>
         <Button onClick={() => setZoneForm("new")}>+ إضافة منطقة</Button>
       </div>

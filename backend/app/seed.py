@@ -53,6 +53,8 @@ async def seed(db: AsyncSession, s: Settings, crops_json: Path = CROPS_JSON) -> 
                 raise SystemExit(f"SEED_{role.upper()}_PASSWORD missing or too weak (need >=10 chars, upper+lower+digit)")
             u = User(full_name=name, email=email, role=role, password_hash=hash_password(pw))
             db.add(u)
+        if role == "farmer" and u.phone is None:
+            u.phone = "+218910000000"  # demo number (not real): the farmer app signs in with 0910000000
         users[role] = u
     await db.commit()
 
@@ -69,6 +71,7 @@ async def seed(db: AsyncSession, s: Settings, crops_json: Path = CROPS_JSON) -> 
         db.add(pump_dev)
         await db.flush()
         db.add(Pump(farm_id=farm.id, device_id=pump_dev.id))
+        db.add(Sensor(device_id=pump_dev.id, kind="water_level", model="Water Level Sensor (analog)", unit="%", min_valid=0, max_valid=100))
         for i, (code, name, area) in enumerate((("tomato", "طماطم 1", 1200), ("potato", "بطاطا", 800), ("tomato", "طماطم 2", 600)), start=1):
             crop = (await db.execute(select(Crop).where(Crop.code == code))).scalar_one()
             z = Zone(farm_id=farm.id, name=name, crop_id=crop.id, area_m2=area, soil_type="medium", irrigation_method="drip",

@@ -85,8 +85,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get secureNote => 'البيانات عبر واجهة خلفية آمنة';
 
   @override
-  String get errInvalidCredentials =>
-      'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+  String get errInvalidCredentials => 'رقم الهاتف أو كلمة المرور غير صحيحة.';
 
   @override
   String get errLocked =>
@@ -689,4 +688,220 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get nextIrrigation => 'الري التالي';
+
+  @override
+  String get helpDidntUnderstand => 'ما فهمت؟ اشرح لي';
+
+  @override
+  String get helpTitle => 'شرح الإشعار';
+
+  @override
+  String get helpWhatHappened => 'ماذا حدث؟';
+
+  @override
+  String get helpWhatToDo => 'ماذا أفعل؟';
+
+  @override
+  String get helpUnderstood => 'فهمت، شكراً';
+
+  @override
+  String get helpStillNot => 'لسا ما فهمت';
+
+  @override
+  String get helpAskTitle => 'اسأل بكلمتك';
+
+  @override
+  String get helpAskHint => 'اكتب سؤالك هنا...';
+
+  @override
+  String get helpAskSend => 'اسأل';
+
+  @override
+  String get helpQuick1 => 'هل في خطر؟';
+
+  @override
+  String get helpQuick2 => 'ماذا أفعل؟';
+
+  @override
+  String get helpQuick3 => 'ماذا يعني هذا؟';
+
+  @override
+  String get helpAnswer => 'الجواب';
+
+  @override
+  String get helpAiNote => 'جواب المساعد الذكي';
+
+  @override
+  String get helpNoAnswer =>
+      'ما قدرت أجاوب بثقة على سؤالك. الأفضل تتواصل مع المدير.';
+
+  @override
+  String get helpContactAdmin => 'تواصل مع المدير';
+
+  @override
+  String get helpAdminNotified => 'تم إبلاغ المدير، وسيتواصل معك قريباً.';
+
+  @override
+  String get helpFailed => 'تعذّر تحميل الشرح، حاول مرة ثانية.';
+
+  @override
+  String get irrigationOnlyHere => 'كل التحكم بالري في هذه الصفحة فقط';
+
+  @override
+  String get modeHelpShort => 'كيف يعمل الري في هذه المنطقة؟';
+
+  @override
+  String get helpContactHint =>
+      'لا بأس. أفضل من يساعدك الآن هو المدير، اضغط الزر وسيتواصل معك.';
+
+  @override
+  String get flowTitle => 'مخطط التدفق';
+
+  @override
+  String get flowHint =>
+      'اضغط أرقام الصمامات للتحكم بها، ويمكنك اختيار أكثر من صمام';
+
+  @override
+  String get addPathCrop => 'إضافة مسار ري ومحصول';
+
+  @override
+  String valveNumber(int n) {
+    return 'صمام $n';
+  }
+
+  @override
+  String get flowNoCrop => 'بدون محصول';
+
+  @override
+  String get flowDetails => 'تفاصيل المنطقة';
+
+  @override
+  String get flowRunning => 'جاري الري الآن';
+
+  @override
+  String get flowClosed => 'الصمام مغلق';
+
+  @override
+  String get seasonChecking => 'جارٍ فحص موسم الزراعة…';
+
+  @override
+  String get seasonWarnTitle => 'وقت الزراعة غير مناسب';
+
+  @override
+  String get plantAnyway => 'أزرع رغم ذلك';
+
+  @override
+  String get chooseOtherDate => 'تغيير التاريخ';
+
+  @override
+  String get plantingDateToday => 'تاريخ الزراعة (الافتراضي اليوم)';
+
+  @override
+  String get cropNotEnabled => 'غير مفعّل بعد — يفعّله المشرف';
+
+  @override
+  String get waterTank => 'خزان المياه';
+
+  @override
+  String get tankOk => 'المستوى جيد';
+
+  @override
+  String get tankLow => 'المستوى منخفض';
+
+  @override
+  String get tankEmpty => 'الخزان فارغ تقريباً';
+
+  @override
+  String get tankStale => 'لا قراءة حديثة من الحساس';
+
+  @override
+  String get tankUnknown => 'لا توجد قراءة بعد';
+
+  @override
+  String get tankSensorNote => 'من حساس مستوى الماء، يتحدّث تلقائياً';
+
+  @override
+  String valvesSelected(int n) {
+    return '$n صمامات محددة';
+  }
+
+  @override
+  String get startSelected => 'بدء الري للمحدد';
+
+  @override
+  String get stopRunning => 'إيقاف الجاري';
+
+  @override
+  String get multiIrrigationTitle => 'ري عدة صمامات معاً';
+
+  @override
+  String get sharedPumpNote =>
+      'المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل منطقة ماء أقل من المعتاد.';
+
+  @override
+  String multiSent(int n) {
+    return 'تم إرسال أمر الري لـ $n صمامات';
+  }
+
+  @override
+  String multiPartial(int n, String why) {
+    return 'تعذّر بدء $n من الصمامات: $why';
+  }
+
+  @override
+  String get phoneNumber => 'رقم الهاتف';
+
+  @override
+  String get phoneHint => 'مثال: 0912345678';
+
+  @override
+  String get invalidPhone => 'أدخل رقم هاتف صحيح (مثال: 0912345678)';
+
+  @override
+  String get noAccount => 'ليس لديك حساب؟';
+
+  @override
+  String get createAccount => 'إنشاء حساب';
+
+  @override
+  String get haveAccount => 'لديك حساب؟';
+
+  @override
+  String get signupTitle => 'إنشاء حساب جديد';
+
+  @override
+  String get signupSubtitle => 'سجّل برقم هاتفك لتبدأ بإدارة مزرعتك.';
+
+  @override
+  String get fullName => 'الاسم الكامل';
+
+  @override
+  String get nameRequired => 'أدخل اسمك';
+
+  @override
+  String get confirmPassword => 'تأكيد كلمة المرور';
+
+  @override
+  String get passwordsDontMatch => 'كلمتا المرور غير متطابقتين';
+
+  @override
+  String get passwordRules =>
+      '10 أحرف على الأقل، وفيها حرف كبير وحرف صغير ورقم';
+
+  @override
+  String get weakPassword =>
+      'كلمة المرور ضعيفة: 10 أحرف على الأقل، وفيها حرف كبير وصغير ورقم';
+
+  @override
+  String get phoneExists => 'هذا الرقم مسجّل من قبل. سجّل الدخول بدلاً من ذلك.';
+
+  @override
+  String get tooManySignups => 'محاولات كثيرة لإنشاء حسابات. حاول بعد ساعة.';
+
+  @override
+  String get forgotByPhone =>
+      'استعادة كلمة المرور برسالة نصية غير متاحة بعد. تواصل مع مشرف النظام ليعيد تعيينها لك.';
+
+  @override
+  String get skipLogin => 'تخطي تسجيل الدخول (للتجربة فقط)';
 }

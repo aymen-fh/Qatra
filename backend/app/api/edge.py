@@ -113,7 +113,7 @@ class Applier:
             raise ValueError("unknown_sensor")
         return self._sensors[(dev_id, kind)]
 
-    DEFAULT_RANGE = {"soil_moisture": (0.0, 100.0), "air_temperature": (-20.0, 70.0), "air_humidity": (0.0, 100.0), "flow": (0.0, 60.0)}
+    DEFAULT_RANGE = {"soil_moisture": (0.0, 100.0), "air_temperature": (-20.0, 70.0), "air_humidity": (0.0, 100.0), "flow": (0.0, 60.0), "water_level": (0.0, 100.0)}
     JUMP = {"soil_moisture": "sensor_jump_soil", "air_temperature": "sensor_jump_temp", "air_humidity": "sensor_jump_humidity"}
 
     async def check_reading(self, s: Sensor, value: float, ts: datetime) -> str | None:
@@ -155,6 +155,8 @@ class Applier:
                 self.anomalies.setdefault(s.id, (s, float(p["value"]), anomaly))
             self.db.add(SensorReading(id=_id64(it.row_id), recorded_at=_dt(p["recorded_at"]), sensor_id=s.id, zone_id=s.zone_id, value=float(p["value"]),
                                       raw_value=p.get("raw_value"), quality=quality, gateway_id=self.gw.id))
+            if s.kind == "water_level":  # tank level belongs to the farm, not to a zone
+                self.live.append((f"farm:{self.gw.farm_id}", {"type": "tank", "level_pct": float(p["value"]), "t": _dt(p["recorded_at"]).isoformat()}))
             if s.zone_id is not None:
                 self.live.append((f"zone:{s.zone_id}", {"type": "reading", "zone_id": str(s.zone_id), "kind": s.kind, "value": float(p["value"]), "t": _dt(p["recorded_at"]).isoformat()}))
         elif it.tbl == "predictions":
@@ -294,6 +296,9 @@ async def build_snapshot(db: AsyncSession, gw: EdgeGateway) -> dict:
     }
     if pump_dev:
         snap["pump"] = {"device_id": pump_dev.mqtt_client_id, "flow_rate_lpm": pump.flow_rate_lpm, "max_runtime_min": pump.max_runtime_min}
+        tank = (await db.execute(select(Sensor).where(Sensor.device_id == pump_dev.id, Sensor.kind == "water_level"))).scalar_one_or_none()
+        if tank is not None:  # tank level sensor on the pump controller: empty_raw / full_raw calibration
+            snap["pump"]["tank_calib"] = {"empty_raw": tank.calib_dry_raw, "full_raw": tank.calib_wet_raw}
     return snap
 
 

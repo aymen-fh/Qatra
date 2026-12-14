@@ -2,3 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 bdi, .num { unicode-bidi: isolate; direction: ltr; display: inline-block; }
+
+/* water-tank drop: the surface moves gently (no motion for users who asked for less) */
+@keyframes tank-wave { from { transform: translateX(0); } to { transform: translateX(100px); } }
+.tank-wave { animation: tank-wave 4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .tank-wave { animation: none; } }
+
+/* chart tooltips follow the theme (recharts draws them white by default, unreadable in dark mode) */
+.dark .recharts-default-tooltip { background-color: #15271f !important; border-color: #30483b !important; color: #edf5f0; border-radius: 10px; }
+.dark .recharts-tooltip-label { color: #edf5f0 !important; }
+.dark .recharts-tooltip-cursor { fill: rgba(148, 163, 184, 0.12); }
+
+/* links/accents readable on the dark background */
+.dark .text-brand-600, .dark .text-brand-700 { color: #83dcaf; }

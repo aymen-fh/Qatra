@@ -43,6 +43,8 @@ async def ws(websocket: WebSocket, token: str = "", channels: str = ""):
         try:
             p = await resolve_principal(app, token, db)
         except HTTPException:
+            # accept first, then close: a close before accept is an HTTP 403 to the browser, which never sees 4401 and so never refreshes its token
+            await websocket.accept()
             await websocket.close(code=4401)
             return
     await websocket.accept()

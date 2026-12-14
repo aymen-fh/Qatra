@@ -7,7 +7,7 @@ type Model = { id: string; algorithm: string; version: string; sha256?: string; 
 const HORIZONS = ["+1h", "+3h", "+6h", "+12h"];
 const REG_NAMES: Record<string, string> = { rule_based_fao: "قاعدة FAO", linear_regression: "انحدار خطي", random_forest: "غابة عشوائية" };
 const CLS_NAMES: Record<string, string> = { rule_based_fao: "قاعدة FAO", logistic_regression: "انحدار لوجستي", random_forest_classifier: "غابة عشوائية", hybrid_rf_forecast_plus_fao_rule: "هجين (RF + FAO)" };
-const COLORS = ["#94a3b8", "#0ea5e9", "#16a34a", "#f59e0b"];
+const COLORS = ["#94a3b8", "#0ea5e9", "#16845b", "#f59e0b"];
 
 export default function AiModel() {
   const r = useGet<{ models: Model[]; jobs: any[] }>([], "/admin/models/irrigation", undefined, { refetchInterval: 20_000 });
@@ -27,7 +27,7 @@ export default function AiModel() {
   const benchData = (b.data?.items ?? []).map((x) => ({ name: `${x.model} · ${x.location === "edge" ? "الطرف" : "السحابة"}`, p50: x.latency_ms_p50, p95: x.latency_ms_p95 }));
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-extrabold">نموذج الري الذكي</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="page-title" data-eyebrow="الزراعة">نموذج الري الذكي</h1>
         <Button disabled={retrain.isPending} onClick={() => retrain.mutate()}>إعادة التدريب</Button></div>
       <Card title="النماذج">
         <Table rows={models} rowKey={(m) => m.id} empty="لا توجد نماذج مسجّلة. شغّل make train-irrigation ثم make register-model." cols={[
@@ -51,7 +51,7 @@ export default function AiModel() {
         </Card>)}
       {fiData.length > 0 && (
         <Card title="أهمية الخصائص (الغابة العشوائية)">
-          <div className="h-64" dir="ltr"><ResponsiveContainer><BarChart data={fiData} layout="vertical"><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" fontSize={11} width={110} /><Tooltip /><Bar dataKey="v" fill="#16a34a" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer></div>
+          <div className="h-64" dir="ltr"><ResponsiveContainer><BarChart data={fiData} layout="vertical"><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" fontSize={11} width={110} /><Tooltip /><Bar dataKey="v" fill="#16845b" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer></div>
         </Card>)}
       <Card title="الاستدلال: الطرف مقابل السحابة (زمن الاستجابة بالميلي ثانية)">
         {benchData.length ? <div className="h-64" dir="ltr"><ResponsiveContainer><BarChart data={benchData}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="name" fontSize={10} /><YAxis fontSize={11} /><Tooltip /><Legend /><Bar dataKey="p50" name="p50" fill="#0ea5e9" /><Bar dataKey="p95" name="p95" fill="#f59e0b" /></BarChart></ResponsiveContainer></div>

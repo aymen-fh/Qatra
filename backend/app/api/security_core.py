@@ -363,7 +363,7 @@ async def unblock(ip: str, request: Request, db: AsyncSession = Depends(get_db))
 async def sessions(user_id: uuid.UUID | None = None, pg: Page = Depends(_page), db: AsyncSession = Depends(get_db)):
     cond = [UserSession.revoked_at.is_(None), UserSession.expires_at > utcnow()] + ([UserSession.user_id == user_id] if user_id else [])
     total = await _count(db, select(func.count()).select_from(UserSession).where(*cond))
-    rows = (await db.execute(select(UserSession, User.email, User.role).join(User, User.id == UserSession.user_id).where(*cond).order_by(UserSession.created_at.desc()).limit(pg[0]).offset(pg[1]))).all()
+    rows = (await db.execute(select(UserSession, func.coalesce(User.email, User.phone), User.role).join(User, User.id == UserSession.user_id).where(*cond).order_by(UserSession.created_at.desc()).limit(pg[0]).offset(pg[1]))).all()
     return {"total": total, "items": [{"id": s.id, "user_id": s.user_id, "email": e, "role": r, "ip": str(s.ip) if s.ip else None, "user_agent": s.user_agent, "created_at": s.created_at, "expires_at": s.expires_at} for s, e, r in rows]}
 
 

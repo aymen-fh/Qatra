@@ -2,7 +2,8 @@
 
 | Method & path | Role | Notes |
 |---|---|---|
-| POST /auth/login | public | `{email,password}` → tokens, or `{mfa_required, mfa_setup_required, mfa_token}` |
+| POST /auth/login | public | `{email,password}` (dashboards) or `{phone,password}` (farmer app) → tokens, or `{mfa_required, mfa_setup_required, mfa_token}` |
+| POST /auth/register | public | Farmer self sign-up `{full_name, phone, password}` → tokens (201). Role always farmer; 409 `phone_exists`, 422 `invalid_phone`/`weak_password`, 429 `too_many_signups` |
 | POST /auth/mfa/verify | mfa_token | `{mfa_token,code}` → tokens |
 | POST /auth/mfa/setup · /enable | access or mfa token | secret + otpauth URI; enable finishes the first login of a super_admin |
 | POST /auth/mfa/disable | any (not super_admin) | needs password + code |
@@ -10,9 +11,12 @@
 | POST /auth/logout | any | `{all_devices}` |
 | GET /auth/me · /auth/sessions, DELETE /auth/sessions/{id} | any | own data only |
 | POST /auth/password/change · forgot · reset | any / public | forgot always answers 202 |
-| GET /crops | any authenticated | FAO-24 catalog |
+| GET /farms/{id}/tank | farmer (owner) | Water tank level from the level sensor: `{level_pct, raw, updated_at, status: ok/low/empty/stale/unknown}` |
+| GET /crops[?all=true] | any authenticated | FAO-24 catalog (all=true includes crops not yet enabled, with `is_active`) |
+| GET /crops/{id}/planting-check?on= | any authenticated | Is the date (default today) a good planting time? `{status: good/near/bad/unknown, suitable, message_ar, best_months, next_month}` |
 | GET /farms, /farms/{id}, /farms/{id}/zones | farmer | owner only (404 otherwise) |
-| GET /admin/stats/overview, GET/POST /admin/users | admin | POST creates farmers only |
+| GET /admin/stats/overview, GET/POST /admin/users | admin | POST creates farmers only (phone required unless an email is given; email optional). Overview also returns `tanks[]` (level per farm) and `self_signups_7d`; users carry `self_signup` |
+| GET /admin/readings?kind=water_level&farm_id= | admin | tank level history of a farm (other kinds use `zone_id`) |
 | GET /security/overview, /audit-logs, /audit-logs/verify-chain, /login-attempts | super_admin | |
 | POST /security/users, /users/{id}/lock, /users/{id}/unlock | super_admin | creates admins; never locks a super_admin |
 
@@ -96,3 +100,6 @@ Lists answer `{total, items}` with `limit`/`offset`.
 ## Phase 9 — Benchmarks
 - `GET /security/benchmarks?purpose=ids|irrigation` · `GET /security/benchmarks/export?purpose=…` (CSV) · `POST /security/benchmarks` (import the JSON from `run_benchmark.py`) — super_admin.
 - `GET /admin/benchmarks?purpose=irrigation` — admin (existing).
+
+## Farmer notification help (post Phase 9)
+`GET /notifications/{id}/explain` · `POST /notifications/{id}/ask {question}` → `{answer, source: ai|guide|null, resolved}` · `POST /notifications/{id}/contact-admin` (→ admin alert `help_request`). `{id}` is a notification id or `alert:<uuid>`; 404 for anyone else's.

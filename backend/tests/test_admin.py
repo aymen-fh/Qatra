@@ -46,7 +46,7 @@ async def test_farmers_farms_zones(client, adm, app):
     fr = (await client.get("/admin/users", headers=adm)).json()
     assert fr["total"] == 1 and fr["items"][0]["farms"] == 1
     owner = fr["items"][0]["id"]
-    assert (await client.patch(f"/admin/users/{owner}", headers=adm, json={"phone": "0910000000"})).json()["phone"] == "0910000000"
+    assert (await client.patch(f"/admin/users/{owner}", headers=adm, json={"phone": "0910000000"})).json()["phone"] == "+218910000000"
     r = await client.post("/admin/farms", headers=adm, json={"name": "مزرعة 2", "owner_id": owner, "lat": 32.9, "lng": 13.2})
     assert r.status_code == 201
     # the owner must be a farmer
@@ -125,3 +125,21 @@ async def test_readings_export_alerts_models_reports_broadcast(client, adm, app)
     assert r.json() == {"recipients": 1}
     async with app.state.session_factory() as db:
         assert (await db.execute(select(Notification).where(Notification.title_ar == "صيانة"))).scalar_one().data == {"type": "broadcast"}
+
+
+async def test_admin_sees_tanks_self_signups_and_can_add_a_phone_only_farmer(client, creds):
+    from tests.conftest import auth, login
+    adm = auth(await login(client, creds.admin))
+    assert (await client.post("/auth/register", json={"full_name": "مزارع من التطبيق", "phone": "0915555555", "password": "Strong-Pass-123"})).status_code == 201
+    o = (await client.get("/admin/stats/overview", headers=adm)).json()
+    assert o["self_signups_7d"] == 1 and o["tanks"] and o["tanks"][0]["status"] == "unknown"
+    users = (await client.get("/admin/users", headers=adm, params={"q": "0915"})).json()["items"]
+    assert len(users) == 1 and users[0]["self_signup"] is True and users[0]["email"] is None
+    r = await client.post("/admin/users", headers=adm, json={"full_name": "مزارع بالهاتف", "phone": "0916666666", "password": "Strong-Pass-1234"})
+    assert r.status_code == 201
+    assert (await client.post("/admin/users", headers=adm, json={"full_name": "بلا معرّف", "password": "Strong-Pass-1234"})).status_code == 422
+    assert (await client.post("/auth/login", json={"phone": "0916666666", "password": "Strong-Pass-1234"})).status_code == 200
+    farm = (await client.get("/admin/farms", headers=adm)).json()["items"][0]
+    tank = await client.get("/admin/readings", headers=adm, params={"kind": "water_level", "farm_id": farm["id"]})
+    assert tank.status_code == 200 and tank.json()["points"] == []
+    assert (await client.get("/admin/readings", headers=adm, params={"kind": "water_level"})).status_code == 422

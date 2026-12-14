@@ -2,7 +2,7 @@ import { Badge, Button, Card, ErrorState, Pager, Select, Spinner, Table, ago } f
 import { useState } from "react";
 import { List, SEVERITY_AR, api, useAct, useGet } from "../lib";
 
-const KIND_AR: Record<string, string> = { low_moisture: "رطوبة منخفضة", sensor_offline: "حساس غير متصل", abnormal_value: "قراءة شاذة", pump_fault: "عطل مضخة", valve_fault: "عطل صمام", irrigation_failed: "فشل ري" };
+const KIND_AR: Record<string, string> = { low_moisture: "رطوبة منخفضة", sensor_offline: "حساس غير متصل", abnormal_value: "قراءة شاذة", pump_fault: "عطل مضخة", valve_fault: "عطل صمام", irrigation_failed: "فشل ري", help_request: "طلب مساعدة من مزارع" };
 
 export default function Alerts() {
   const [open, setOpen] = useState(true);
@@ -12,7 +12,7 @@ export default function Alerts() {
   const ack = useAct((id: string) => api.post(`/admin/alerts/${id}/ack`), { ok: "تم إقرار التنبيه", invalidate: ["/admin/alerts", "/admin/stats"] });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">التنبيهات</h1>
+      <h1 className="page-title" data-eyebrow="الإدارة">التنبيهات</h1>
       <Card actions={<>
         <Select aria-label="الخطورة" className="!w-auto !py-1.5" value={sev} onChange={(e) => { setSev(e.target.value); setOffset(0); }}><option value="">كل المستويات</option>{Object.entries(SEVERITY_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Button variant={open ? "primary" : "outline"} onClick={() => { setOpen(!open); setOffset(0); }}>{open ? "المفتوحة فقط" : "الكل"}</Button></>}>

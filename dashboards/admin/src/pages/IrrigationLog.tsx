@@ -9,7 +9,7 @@ export default function IrrigationLog() {
   const r = useGet<List<any>>([], "/admin/irrigation-events", { status, trigger, limit: 25, offset }, { refetchInterval: 15_000 });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">سجل الري</h1>
+      <h1 className="page-title" data-eyebrow="الزراعة">سجل الري</h1>
       <Card actions={<>
         <Select aria-label="الحالة" className="!w-auto !py-1.5" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}><option value="">كل الحالات</option>{Object.entries(STATUS_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select aria-label="المصدر" className="!w-auto !py-1.5" value={trigger} onChange={(e) => { setTrigger(e.target.value); setOffset(0); }}><option value="">كل المصادر</option>{Object.entries(TRIGGER_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></>}>

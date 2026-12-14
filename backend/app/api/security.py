@@ -50,7 +50,7 @@ async def list_users(role: str | None = None, limit: int = Query(100, ge=1, le=2
     cond = [User.deleted_at.is_(None)] + ([User.role == role] if role else [])
     rows = (await db.execute(select(User).where(*cond).order_by(User.created_at.desc()).limit(limit).offset(offset))).scalars()
     total = (await db.execute(select(func.count()).select_from(User).where(*cond))).scalar_one()
-    return {"total": total, "items": [{"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role, "status": u.status, "mfa_enabled": u.mfa_enabled, "locked_until": u.locked_until,
+    return {"total": total, "items": [{"id": u.id, "full_name": u.full_name, "email": u.email, "phone": u.phone, "role": u.role, "status": u.status, "mfa_enabled": u.mfa_enabled, "locked_until": u.locked_until,
                                         "last_login_at": u.last_login_at, "last_login_ip": str(u.last_login_ip) if u.last_login_ip else None, "failed_login_count": u.failed_login_count} for u in rows]}
 
 

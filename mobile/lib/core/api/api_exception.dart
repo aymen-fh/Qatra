@@ -64,6 +64,12 @@ class ApiException implements Exception {
         return t.errInProgress;
       case 'weak_password':
         return t.errWeakPassword;
+      case 'invalid_phone':
+        return t.invalidPhone;
+      case 'phone_exists':
+        return t.phoneExists;
+      case 'too_many_signups':
+        return t.tooManySignups;
       default:
         return t.errGeneric;
     }

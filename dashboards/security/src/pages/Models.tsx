@@ -68,7 +68,7 @@ export default function Models() {
   if (r.isError || !r.data) return <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} />;
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-xl font-extrabold">نماذج الـ IDS</h1>
+      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="الحوكمة">نماذج الـ IDS</h1>
         <div className="flex gap-2"><Button variant="outline" disabled={retrain.isPending} onClick={() => retrain.mutate("ids_http")}>إعادة تدريب HTTP</Button><Button variant="outline" disabled={retrain.isPending} onClick={() => retrain.mutate("ids_flow")}>إعادة تدريب الشبكة</Button></div></div>
       {r.data.models.length === 0 && <p className="text-sm text-slate-500">لا توجد نماذج مسجّلة. سجّلها بـ <code dir="ltr">make register-ids</code>.</p>}
       <div className="grid gap-4 xl:grid-cols-2">{r.data.models.map((m) => <ModelCard key={m.id} m={m} onActivate={setAct} />)}</div>

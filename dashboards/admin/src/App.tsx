@@ -1,7 +1,7 @@
-import { Button, Spinner, useTheme } from "@qatra/ui";
+import { ago, Icon, Spinner, useTheme } from "@qatra/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { ALLOWED, api } from "./lib";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ALLOWED, List, api, useGet } from "./lib";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import { FarmDetail, Farms } from "./pages/Farms";
@@ -18,11 +18,14 @@ import Alerts from "./pages/Alerts";
 import Broadcast from "./pages/Broadcast";
 import Settings from "./pages/Settings";
 
-const NAV: [string, string][] = [
-  ["/", "نظرة عامة"], ["/farmers", "المزارعون"], ["/farms", "المزارع والمناطق"], ["/crops", "كتالوج المحاصيل"], ["/devices", "الأجهزة والبوابات"],
-  ["/valves", "الصمامات والمضخات"], ["/schedules", "الجداول"], ["/irrigation", "سجل الري"], ["/readings", "قراءات الحساسات"], ["/ai", "نموذج الري الذكي"],
-  ["/reports", "تقارير المياه"], ["/alerts", "التنبيهات"], ["/broadcast", "إشعارات عامة"], ["/settings", "الإعدادات"],
+// Grouped like the Figma design. Security has its own dashboard (separate app, super_admin only), so there is no security group here.
+const NAV: { group: string; items: [string, string, string][] }[] = [
+  { group: "الزراعة", items: [["/", "لوحة التحكم", "grid"], ["/farms", "المزارع والمناطق", "leaf"], ["/readings", "قراءات الحساسات", "pulse"], ["/irrigation", "سجل الري", "drop"],
+    ["/reports", "استهلاك المياه", "waves"], ["/ai", "نموذج الري الذكي", "spark"], ["/crops", "كتالوج المحاصيل", "leaf"]] },
+  { group: "البنية التحتية", items: [["/devices", "الأجهزة والبوابات", "cpu"], ["/valves", "الصمامات والمضخات", "valve"], ["/schedules", "الجداول", "clock"]] },
+  { group: "الإدارة", items: [["/farmers", "المزارعون", "users"], ["/alerts", "التنبيهات", "alert"], ["/broadcast", "إشعارات عامة", "megaphone"], ["/settings", "الإعدادات", "settings"]] },
 ];
+const TITLES = Object.fromEntries(NAV.flatMap((g) => g.items.map(([to, label]) => [to, label])));
 const IDLE_MS = 30 * 60 * 1000;
 
 function useSession() {
@@ -37,6 +40,15 @@ export default function App() {
   const { dark, toggle } = useTheme();
   const nav = useNavigate();
   const [menu, setMenu] = useState(false);
+  const [bell, setBell] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("qatra-sidebar-collapsed") === "true");
+  const loc = useLocation();
+  const stats = useGet<{ open_alerts: number; devices: number; devices_online: number }>([], "/admin/stats/overview", undefined, { enabled: !!user, refetchInterval: 30_000 });
+  const openAlerts = useGet<List<{ id: string; message_ar: string; severity: string; created_at: string }>>([], "/admin/alerts", { open_only: true, limit: 5 }, { enabled: !!user && bell });
+  const title = TITLES[loc.pathname] ?? TITLES["/" + loc.pathname.split("/")[1]] ?? "لوحة التحكم";
+  useEffect(() => { localStorage.setItem("qatra-sidebar-collapsed", String(collapsed)); }, [collapsed]);
+  useEffect(() => setBell(false), [loc.pathname]);
+  const toggleSidebar = () => (window.matchMedia("(max-width: 900px)").matches ? setMenu((m) => !m) : setCollapsed((c) => !c));
 
   // session timeout: any input resets the timer
   useEffect(() => {
@@ -52,23 +64,48 @@ export default function App() {
   if (!user) return <Login />;
 
   return (
-    <div className="flex min-h-screen">
-      <aside className={`fixed inset-y-0 start-0 z-40 w-60 shrink-0 overflow-y-auto border-e border-slate-200 bg-white p-3 transition-transform dark:border-slate-800 dark:bg-slate-900 lg:static lg:translate-x-0 ${menu ? "translate-x-0" : "max-lg:translate-x-full rtl:max-lg:translate-x-full"}`}>
-        <div className="mb-4 flex items-center gap-2 px-2 py-2 text-lg font-extrabold text-brand-600">💧 قطرة <span className="text-xs font-medium text-slate-500">الإدارة</span></div>
-        <nav className="space-y-0.5">{NAV.map(([to, label]) => (
-          <NavLink key={to} to={to} end={to === "/"} onClick={() => setMenu(false)}
-            className={({ isActive }) => `block rounded-xl px-3 py-2 text-sm font-medium ${isActive ? "bg-brand-50 text-brand-700 dark:bg-brand-700/20 dark:text-brand-100" : "hover:bg-slate-100 dark:hover:bg-slate-800"}`}>{label}</NavLink>))}
+    <div className="app-shell">
+      {menu && <div className="sidebar-overlay" onClick={() => setMenu(false)} />}
+      <aside className={`app-aside ${menu ? "open" : ""} ${collapsed ? "collapsed" : ""}`}>
+        <div className="brand"><span className="brand-mark"><Icon name="leaf" size={23} /><i /></span><div><b>قطرة</b><small>لوحة الإدارة</small></div></div>
+        <nav className="app-nav">{NAV.map((g) => (
+          <div className="nav-group" key={g.group}><small>{g.group}</small>
+            {g.items.map(([to, label, icon]) => (
+              <NavLink key={to} to={to} end={to === "/"} title={label} onClick={() => setMenu(false)} className={({ isActive }) => (isActive ? "active" : "")}>
+                <Icon name={icon} /><span>{label}</span>{to === "/alerts" && !!stats.data?.open_alerts && <em>{stats.data.open_alerts}</em>}
+              </NavLink>))}
+          </div>))}
         </nav>
+        <div className="side-footer">
+          {stats.data && <div className={`system-health ${stats.data.devices_online < stats.data.devices ? "warn" : ""}`}><span><i />{stats.data.devices_online === stats.data.devices ? "النظام يعمل" : "النظام يعمل مع تنبيه"}</span>
+            <small>الأجهزة المتصلة {stats.data.devices_online}/{stats.data.devices}</small></div>}
+          <div className="profile"><span className="avatar">{user.full_name.trim().charAt(0)}</span><div><b>{user.full_name}</b><small>مشرف النظام</small></div>
+            <button title="تسجيل الخروج" aria-label="تسجيل الخروج" onClick={async () => { await api.logout(); nav("/"); }}><Icon name="logout" size={18} /></button></div>
+        </div>
       </aside>
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-2.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-          <Button variant="ghost" className="lg:hidden" aria-label="القائمة" onClick={() => setMenu((m) => !m)}>☰</Button>
-          <div className="flex-1" />
-          <Button variant="ghost" aria-label="تبديل المظهر" onClick={toggle}>{dark ? "☀️" : "🌙"}</Button>
-          <span className="hidden text-sm sm:inline">{user.full_name}</span>
-          <Button variant="outline" onClick={async () => { await api.logout(); nav("/"); }}>خروج</Button>
+      <div className={`app-main ${collapsed ? "collapsed" : ""}`}>
+        <header className="app-header">
+          <div className="header-start">
+            <button className="menu-btn" aria-label="إظهار أو إخفاء القائمة الجانبية" onClick={toggleSidebar}><Icon name="menu" /></button>
+            <div className="breadcrumb"><span>المنصة</span><Icon name="arrow" size={14} /><b>{title}</b></div>
+          </div>
+          <div className="header-actions">
+            <button className="icon-btn notification-btn" aria-label="التنبيهات" aria-expanded={bell} onClick={() => setBell((b) => !b)}><Icon name="bell" size={19} />{!!stats.data?.open_alerts && <i>{stats.data.open_alerts}</i>}</button>
+            <button className="icon-btn" aria-label="تبديل المظهر" onClick={toggle}><Icon name={dark ? "sun" : "moon"} size={18} /></button>
+            <span className="header-separator" />
+            <div className="header-profile"><span className="avatar">{user.full_name.trim().charAt(0)}</span><div><b>{user.full_name}</b><small>مشرف النظام</small></div></div>
+            {bell && (
+              <div className="notification-popover" role="dialog" aria-label="آخر التنبيهات">
+                <div className="section-head" style={{ marginBottom: 6 }}><div><h2>التنبيهات المفتوحة</h2></div></div>
+                {(openAlerts.data?.items ?? []).map((a) => (
+                  <Link key={a.id} to="/alerts" onClick={() => setBell(false)}><span className={a.severity === "high" || a.severity === "critical" ? "crit" : ""}><Icon name="alert" size={16} /></span>
+                    <div><b>{a.message_ar}</b><small>{ago(a.created_at)}</small></div></Link>))}
+                {openAlerts.data && !openAlerts.data.items.length && <p className="py-4 text-center text-sm text-slate-500">لا توجد تنبيهات مفتوحة</p>}
+                <Link to="/alerts" className="mt-2 block text-center text-sm font-bold text-brand-600" onClick={() => setBell(false)}>عرض كل التنبيهات</Link>
+              </div>)}
+          </div>
         </header>
-        <main className="mx-auto max-w-7xl p-4 lg:p-6">
+        <main className="app-content">
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/farmers" element={<Farmers />} />

@@ -19,7 +19,7 @@ export default function Reports() {
     const k = i.crop ?? "—"; acc[k] ??= { crop: k, used_l: 0, baseline_l: 0 }; acc[k].used_l += i.used_l; acc[k].baseline_l += i.baseline_l ?? 0; return acc; }, {}));
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">تقارير استهلاك المياه</h1>
+      <h1 className="page-title" data-eyebrow="الزراعة">تقارير استهلاك المياه</h1>
       <Card>
         <div className="grid gap-3 sm:grid-cols-4">
           <Field label="من" error={bad ? "تاريخ البداية بعد النهاية" : null}><Input dir="ltr" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
@@ -33,7 +33,7 @@ export default function Reports() {
           <Card><div className="text-xs text-slate-500">الموفَّر مقابل جدول ثابت</div><div className="text-2xl font-extrabold text-brand-600"><Num>{fmtNum(r.data.total_saved_l)}</Num> لتر</div></Card></div>
         <Card title="حسب المحصول (المستهلك مقابل خط الأساس)">
           {crops.length ? <div className="h-60" dir="ltr"><ResponsiveContainer><BarChart data={crops}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="crop" fontSize={11} /><YAxis fontSize={11} /><Tooltip /><Legend />
-            <Bar dataKey="used_l" name="مستهلك" fill="#16a34a" radius={[4, 4, 0, 0]} /><Bar dataKey="baseline_l" name="خط الأساس" fill="#94a3b8" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div> : <p className="py-6 text-center text-sm text-slate-500">لا توجد بيانات.</p>}
+            <Bar dataKey="used_l" name="مستهلك" fill="#16845b" radius={[4, 4, 0, 0]} /><Bar dataKey="baseline_l" name="خط الأساس" fill="#94a3b8" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div> : <p className="py-6 text-center text-sm text-slate-500">لا توجد بيانات.</p>}
         </Card>
         <Card title="حسب المنطقة">
           <Table rows={r.data.items} rowKey={(i) => i.zone_id} empty="لا توجد مناطق" cols={[

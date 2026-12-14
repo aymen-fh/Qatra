@@ -13,10 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import farms as farm_api
 from app.api.deps import Principal, get_db, require_role
+from app.core.phone import normalize_phone
 from app.core.security import hash_password, password_policy_errors
 from app.db.base import utcnow
 from app.models import (Alert, Crop, Device, EdgeGateway, Farm, InferenceBenchmark, IrrigationEvent, IrrigationSchedule, MLModel, Notification,
-                        Prediction, Pump, Sensor, SoilType, TrainingJob, Valve, Zone)
+                        Prediction, Pump, Sensor, SensorReading, SoilType, TrainingJob, Valve, Zone)
 from app.models.identity import User
 from app.services.push import send_push
 
@@ -57,12 +58,27 @@ async def overview(db: AsyncSession = Depends(get_db)):
         "running_now": await _count(db, select(func.count()).select_from(IrrigationEvent).where(IrrigationEvent.status.in_(("queued", "running")))),
         "open_alerts": await _count(db, select(func.count()).select_from(Alert).where(Alert.acknowledged_at.is_(None), Alert.kind != "security")),
         "farm_map": [{"id": f.id, "name": f.name, "lat": f.lat, "lng": f.lng} for f in farms if f.lat is not None and f.lng is not None],
+        "self_signups_7d": await _count(db, select(func.count()).select_from(User).where(User.role == "farmer", User.created_by.is_(None), User.email.is_(None),
+                                                                                        User.created_at >= now - timedelta(days=7))),
+        "tanks": [await _tank(db, f) for f in farms],
     }
 
 
+async def _tank(db: AsyncSession, f: Farm) -> dict:
+    """Latest water-tank level of a farm (same rules as the farmer app's GET /farms/{id}/tank)."""
+    row = (await db.execute(select(SensorReading.value, SensorReading.recorded_at).join(Sensor, Sensor.id == SensorReading.sensor_id).join(Device, Device.id == Sensor.device_id)
+                            .where(Device.farm_id == f.id, Sensor.kind == "water_level", SensorReading.quality != "invalid").order_by(SensorReading.recorded_at.desc()).limit(1))).first()
+    if row is None:
+        return {"farm_id": f.id, "farm_name": f.name, "level_pct": None, "updated_at": None, "status": "unknown"}
+    at = row.recorded_at if row.recorded_at.tzinfo else row.recorded_at.replace(tzinfo=timezone.utc)
+    st = "stale" if utcnow() - at > farm_api.TANK_STALE else "empty" if row.value < farm_api.TANK_EMPTY_PCT else "low" if row.value < farm_api.TANK_LOW_PCT else "ok"
+    return {"farm_id": f.id, "farm_name": f.name, "level_pct": round(row.value, 1), "updated_at": at, "status": st}
+
+
 class FarmerIn(BaseModel):
+    """A farmer signs in to the app with the phone number; the email is optional (kept for farmers who have one)."""
     full_name: str = Field(min_length=2, max_length=200)
-    email: EmailStr
+    email: EmailStr | None = None
     phone: str | None = None
     password: str = Field(max_length=256)
 
@@ -73,11 +89,13 @@ async def list_farmers(q: str | None = None, pg: tuple[int, int] = Depends(_page
     cond = [User.role == "farmer", User.deleted_at.is_(None)]
     if q:
         like = f"%{q.lower()}%"
-        cond.append(func.lower(User.full_name).like(like) | func.lower(User.email).like(like))
+        digits = "".join(ch for ch in q if ch.isdigit()).lstrip("0")  # 0915... finds +218915... (phones are stored in E.164)
+        cond.append(func.lower(User.full_name).like(like) | func.lower(User.email).like(like) | User.phone.like(f"%{digits or q}%"))
     total = await _count(db, select(func.count()).select_from(User).where(*cond))
     rows = (await db.execute(select(User).where(*cond).order_by(User.created_at).limit(limit).offset(offset))).scalars().all()
     farm_counts = dict((await db.execute(select(Farm.owner_id, func.count()).where(Farm.deleted_at.is_(None)).group_by(Farm.owner_id))).all())
-    return {"total": total, "items": [{"id": u.id, "full_name": u.full_name, "email": u.email, "phone": u.phone, "status": u.status,
+    return {"total": total, "items": [{"id": u.id, "full_name": u.full_name, "email": u.email, "phone": u.phone, "status": u.status, "created_at": u.created_at,
+                                       "self_signup": u.created_by is None and u.email is None,
                                        "last_login_at": u.last_login_at, "farms": farm_counts.get(u.id, 0)} for u in rows]}
 
 
@@ -86,10 +104,19 @@ async def create_farmer(body: FarmerIn, p: Principal = Depends(require_role("adm
     """Admins manage farmers only: the role is fixed server-side (never taken from the request)."""
     if password_policy_errors(body.password):
         raise HTTPException(422, {"error": "weak_password", "rules": password_policy_errors(body.password)})
-    email = body.email.lower()
-    if (await db.execute(select(User.id).where(func.lower(User.email) == email))).first():
+    if not body.email and not body.phone:
+        raise HTTPException(422, "phone_required")
+    email = body.email.lower() if body.email else None
+    if email and (await db.execute(select(User.id).where(func.lower(User.email) == email))).first():
         raise HTTPException(409, "email_exists")
-    u = User(full_name=body.full_name, email=email, phone=body.phone, role="farmer", password_hash=hash_password(body.password), created_by=p.user.id)
+    phone = None
+    if body.phone:
+        phone = normalize_phone(body.phone)
+        if phone is None:
+            raise HTTPException(422, "invalid_phone")
+        if (await db.execute(select(User.id).where(User.phone == phone))).first():
+            raise HTTPException(409, "phone_exists")
+    u = User(full_name=body.full_name, email=email, phone=phone, role="farmer", password_hash=hash_password(body.password), created_by=p.user.id)
     db.add(u)
     await db.commit()
     return {"id": u.id, "email": u.email, "role": u.role}
@@ -106,7 +133,14 @@ async def patch_farmer(user_id: uuid.UUID, body: FarmerPatch, db: AsyncSession =
     u = await db.get(User, user_id)
     if u is None or u.role != "farmer" or u.deleted_at is not None:
         raise HTTPException(404, "not_found")
-    for k, v in body.model_dump(exclude_unset=True).items():
+    data = body.model_dump(exclude_unset=True)
+    if data.get("phone"):
+        data["phone"] = normalize_phone(data["phone"])
+        if data["phone"] is None:
+            raise HTTPException(422, "invalid_phone")
+        if (await db.execute(select(User.id).where(User.phone == data["phone"], User.id != u.id))).first():
+            raise HTTPException(409, "phone_exists")
+    for k, v in data.items():
         setattr(u, k, v)
     await db.commit()
     return {"id": u.id, "full_name": u.full_name, "phone": u.phone}
@@ -462,10 +496,17 @@ async def irrigation_events(zone_id: uuid.UUID | None = None, status: str | None
 
 
 @router.get("/readings")
-async def readings(zone_id: uuid.UUID, from_: datetime | None = Query(default=None, alias="from"), to: datetime | None = None,
-                   interval: str = Query(default="1h", pattern="^(raw|5m|1h|1d)$"), kind: str = Query(default="soil_moisture", pattern="^(soil_moisture|air_temperature|air_humidity)$"),
+async def readings(zone_id: uuid.UUID | None = None, farm_id: uuid.UUID | None = None, from_: datetime | None = Query(default=None, alias="from"), to: datetime | None = None,
+                   interval: str = Query(default="1h", pattern="^(raw|5m|1h|1d)$"), kind: str = Query(default="soil_moisture", pattern="^(soil_moisture|air_temperature|air_humidity|water_level)$"),
                    format: str = Query(default="json", pattern="^(json|csv)$"), p: Principal = Depends(admin), db: AsyncSession = Depends(get_db)):
-    data = await farm_api.zone_readings(zone_id, from_, to, interval, kind, p, db)
+    if kind == "water_level":  # the tank belongs to the farm (pump controller), not to a zone
+        if farm_id is None:
+            raise HTTPException(422, "farm_id_required")
+        data = await _tank_series(db, farm_id, from_, to, interval)
+    elif zone_id is None:
+        raise HTTPException(422, "zone_id_required")
+    else:
+        data = await farm_api.zone_readings(zone_id, from_, to, interval, kind, p, db)
     if format == "json":
         return data
     out = io.StringIO()
@@ -474,6 +515,27 @@ async def readings(zone_id: uuid.UUID, from_: datetime | None = Query(default=No
     for pt in data["points"]:
         w.writerow([pt["t"].isoformat(), pt["v"], pt.get("min", ""), pt.get("max", "")])
     return StreamingResponse(iter([out.getvalue()]), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="readings-{kind}.csv"'})
+
+
+async def _tank_series(db: AsyncSession, farm_id: uuid.UUID, from_: datetime | None, to: datetime | None, interval: str) -> dict:
+    to = to or utcnow()
+    from_ = from_ or to - timedelta(hours=24)
+    from_, to = (x if x.tzinfo else x.replace(tzinfo=timezone.utc) for x in (from_, to))
+    if from_ >= to or to - from_ > timedelta(days=92):
+        raise HTTPException(422, "invalid_range")
+    rows = (await db.execute(select(SensorReading.recorded_at, SensorReading.value).join(Sensor, Sensor.id == SensorReading.sensor_id).join(Device, Device.id == Sensor.device_id)
+                             .where(Device.farm_id == farm_id, Sensor.kind == "water_level", SensorReading.quality != "invalid", SensorReading.recorded_at >= from_,
+                                    SensorReading.recorded_at <= to).order_by(SensorReading.recorded_at).limit(200_000))).all()
+    step = farm_api.BUCKETS[interval]
+    if step == 0:
+        points = [{"t": r.recorded_at, "v": r.value} for r in rows[-5000:]]
+    else:
+        acc: dict[int, list[float]] = {}
+        for r in rows:
+            at = r.recorded_at if r.recorded_at.tzinfo else r.recorded_at.replace(tzinfo=timezone.utc)
+            acc.setdefault(int(at.timestamp()) // step * step, []).append(r.value)
+        points = [{"t": datetime.fromtimestamp(k, timezone.utc), "v": round(sum(v) / len(v), 2), "min": min(v), "max": max(v)} for k, v in sorted(acc.items())]
+    return {"farm_id": farm_id, "kind": "water_level", "interval": interval, "from": from_, "to": to, "points": points}
 
 
 @router.get("/alerts")

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/top_bar.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
@@ -24,12 +25,12 @@ class MoreScreen extends ConsumerWidget {
     final ar = locale.languageCode == 'ar';
     final dark = theme == ThemeMode.dark || (theme == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
     return Scaffold(
-      appBar: AppBar(title: Text(t.accountAndSettings)),
+      appBar: qAppBar(context, title: t.accountAndSettings),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
         QCard(child: Row(children: [
           CircleAvatar(radius: 26, backgroundColor: forest, child: Text(user?.fullName.characters.firstOrNull ?? '؟', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900))),
           const SizedBox(width: 14),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(user?.fullName ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)), Text(user?.email ?? '', style: TextStyle(color: tones.muted))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(user?.fullName ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)), Text(user?.phone ?? user?.email ?? '', textDirection: TextDirection.ltr, style: TextStyle(color: tones.muted))])),
         ])),
         SectionTitle(t.appearance),
         _List(children: [
@@ -117,7 +118,7 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(t.changePassword)),
+      appBar: qAppBar(context, title: t.changePassword),
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -142,7 +143,7 @@ class SessionsScreen extends ConsumerWidget {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final s = ref.watch(_sessionsProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(t.activeSessions)),
+      appBar: qAppBar(context, title: t.activeSessions),
       body: s.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorState(message: ApiException.from(e).message(t), onRetry: () => ref.invalidate(_sessionsProvider)),

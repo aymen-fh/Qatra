@@ -21,6 +21,9 @@ class QatraApi {
   Future<void> setMode(String zoneId, String mode) => _d.patch('/zones/$zoneId/mode', data: {'mode': mode});
 
   Future<List<Crop>> crops() async => [for (final c in asList((await _d.get('/crops')).data)) Crop.fromJson(asMap(c))];
+  /// Is [on] (default today) a good time to plant this crop? -> {status: good|near|bad|unknown, suitable, message_ar, ...}
+  Future<Map<String, dynamic>> plantingCheck(String cropId, {DateTime? on}) async => asMap((await _d.get('/crops/$cropId/planting-check', queryParameters: {if (on != null) 'on': '${on.year}-${on.month.toString().padLeft(2, '0')}-${on.day.toString().padLeft(2, '0')}'})).data);
+  Future<Tank> tank(String farmId) async => Tank.fromJson(asMap((await _d.get('/farms/$farmId/tank')).data));
   Future<List<SoilType>> soilTypes() async => [for (final c in asList((await _d.get('/soil-types')).data)) SoilType.fromJson(asMap(c))];
 
   Future<Prediction?> recommendation(String zoneId) async {
@@ -57,6 +60,19 @@ class QatraApi {
             NotificationItem(id: 'alert:${a['id']}', titleAr: _alertTitleAr(a['kind'] as String), titleEn: _alertTitleEn(a['kind'] as String), bodyAr: a['message_ar'] as String, bodyEn: a['message_en'] as String?,
                 createdAt: asDate(a['created_at']), readAt: asDate(a['acknowledged_at']) ?? asDate(a['created_at']), data: {'zone_id': a['zone_id'], 'kind': a['kind']})
       ];
+
+  /// Plain-language help for one notification (built-in guide), then a question to the helper, then a request to the admin.
+  Future<({String what, List<String> steps})> explain(String id) async {
+    final m = asMap((await _d.get('/notifications/$id/explain')).data);
+    return (what: m['what'] as String, steps: [for (final s in asList(m['do'])) s as String]);
+  }
+
+  Future<({String? answer, bool ai})> ask(String id, String question) async {
+    final m = asMap((await _d.post('/notifications/$id/ask', data: {'question': question})).data);
+    return (answer: m['answer'] as String?, ai: m['source'] == 'ai');
+  }
+
+  Future<void> contactAdmin(String id) => _d.post('/notifications/$id/contact-admin');
 
   Future<void> markRead(String id) => _d.patch('/notifications/$id', data: {'read': true});
   Future<void> markAllRead() => _d.post('/notifications/read-all');

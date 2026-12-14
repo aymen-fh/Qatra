@@ -57,7 +57,7 @@ export default function Settings() {
   const u = api.user;
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">الإعدادات</h1>
+      <h1 className="page-title" data-eyebrow="الإدارة">الإعدادات</h1>
       <Card title="الملف الشخصي"><dl className="grid max-w-md grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm"><dt className="text-slate-500">الاسم</dt><dd>{u?.full_name}</dd><dt className="text-slate-500">البريد</dt><dd dir="ltr" className="text-start">{u?.email}</dd><dt className="text-slate-500">الدور</dt><dd>مشرف (Admin)</dd></dl></Card>
       <Password />
       <Mfa />

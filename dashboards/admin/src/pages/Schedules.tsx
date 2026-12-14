@@ -47,7 +47,7 @@ export default function Schedules() {
   const zname = (id: string) => z.data?.items.find((x) => x.id === id)?.name ?? "—";
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-xl font-extrabold">جداول الري</h1><Button onClick={() => setAdd(true)}>+ إضافة جدول</Button></div>
+      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="البنية التحتية">جداول الري</h1><Button onClick={() => setAdd(true)}>+ إضافة جدول</Button></div>
       <Card>
         {s.isLoading ? <Spinner /> : s.isError ? <ErrorState text="تعذّر تحميل الجداول." onRetry={() => s.refetch()} /> : <Table rows={s.data!.items} rowKey={(x) => x.id} empty="لا توجد جداول" cols={[
           { header: "المنطقة", cell: (x) => <b>{zname(x.zone_id)}</b> }, { header: "النوع", cell: (x) => KIND[x.kind] },

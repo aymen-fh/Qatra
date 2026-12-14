@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/providers.dart';
@@ -7,8 +8,8 @@ import '../../core/theme.dart';
 import '../../core/ui/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'auth_controller.dart';
-
-enum _Mode { signIn, recover }
+import 'dev_skip.dart';
+import 'phone_field.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -18,16 +19,15 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  final _phone = TextEditingController();
   final _password = TextEditingController();
   final _code = TextEditingController();
-  _Mode mode = _Mode.signIn;
-  bool shown = false, busy = false, sent = false;
+  bool shown = false, busy = false, recover = false;
   String? error;
 
   @override
   void dispose() {
-    _email.dispose();
+    _phone.dispose();
     _password.dispose();
     _code.dispose();
     super.dispose();
@@ -55,11 +55,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     await _run(() async {
       if (mfa) {
         await auth.verifyMfa(_code.text);
-      } else if (mode == _Mode.recover) {
-        await auth.forgotPassword(_email.text);
-        sent = true;
       } else {
-        await auth.login(_email.text, _password.text);
+        await auth.login(_phone.text, _password.text);
       }
     });
   }
@@ -70,8 +67,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final tones = context.tones;
     final mfa = ref.watch(authProvider).valueOrNull?.mfaToken != null;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    final title = mfa ? t.mfaTitle : (mode == _Mode.recover ? t.resetTitle : t.welcomeBack);
-    final subtitle = mfa ? t.mfaHint : (mode == _Mode.recover ? t.resetSubtitle : t.loginSubtitle);
+    final title = mfa ? t.mfaTitle : t.welcomeBack;
+    final subtitle = mfa ? t.mfaHint : t.loginSubtitle;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -96,7 +93,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 4),
                       Text(subtitle, style: TextStyle(color: tones.muted)),
                       const SizedBox(height: 20),
-                      if (sent) _banner(context, t.linkSent, Tone.green, Icons.check_circle_rounded),
+                      if (recover) _banner(context, t.forgotByPhone, Tone.amber, Icons.info_outline_rounded),
                       if (error != null) _banner(context, error!, Tone.red, Icons.error_outline_rounded),
                       if (mfa)
                         TextFormField(
@@ -107,32 +104,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           onFieldSubmitted: (_) => _submit(),
                         )
                       else ...[
+                        PhoneField(controller: _phone),
+                        const SizedBox(height: 14),
                         TextFormField(
-                          controller: _email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], textInputAction: TextInputAction.next,
-                          decoration: InputDecoration(labelText: t.email, prefixIcon: const Icon(Icons.mail_outline_rounded)),
-                          validator: (v) => RegExp(r'^\S+@\S+\.\S+$').hasMatch((v ?? '').trim()) ? null : t.invalidEmail,
+                          controller: _password, obscureText: !shown, autofillHints: const [AutofillHints.password], onFieldSubmitted: (_) => _submit(),
+                          decoration: InputDecoration(labelText: t.password, prefixIcon: const Icon(Icons.lock_outline_rounded), suffixIcon: IconButton(icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => shown = !shown))),
+                          validator: (v) => (v ?? '').isEmpty ? t.passwordRequired : null,
                         ),
-                        if (mode == _Mode.signIn) ...[
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _password, obscureText: !shown, autofillHints: const [AutofillHints.password], onFieldSubmitted: (_) => _submit(),
-                            decoration: InputDecoration(labelText: t.password, prefixIcon: const Icon(Icons.lock_outline_rounded), suffixIcon: IconButton(icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => shown = !shown))),
-                            validator: (v) => (v ?? '').isEmpty ? t.passwordRequired : null,
-                          ),
-                          Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: () => setState(() { mode = _Mode.recover; error = null; sent = false; }), child: Text(t.forgotPassword))),
-                        ] else
-                          const SizedBox(height: 14),
+                        Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: () => setState(() { recover = true; error = null; }), child: Text(t.forgotPassword))),
                       ],
                       const SizedBox(height: 8),
                       FilledButton(
                         onPressed: busy ? null : _submit,
-                        child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : Text(mfa ? t.verify : (mode == _Mode.recover ? t.sendLink : t.signIn)),
+                        child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : Text(mfa ? t.verify : t.signIn),
                       ),
-                      if (mode == _Mode.recover || mfa)
-                        TextButton(onPressed: () { if (mfa) ref.read(authProvider.notifier).cancelMfa(); setState(() { mode = _Mode.signIn; error = null; sent = false; }); }, child: Text(t.backToSignIn))
+                      if (mfa)
+                        TextButton(onPressed: () { ref.read(authProvider.notifier).cancelMfa(); setState(() => error = null); }, child: Text(t.backToSignIn))
                       else ...[
-                        const SizedBox(height: 16),
-                        Text(t.noSignup, textAlign: TextAlign.center, style: TextStyle(color: tones.muted, fontSize: 12)),
+                        const SizedBox(height: 10),
+                        Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          Text(t.noAccount, style: TextStyle(color: tones.muted)),
+                          TextButton(key: const Key('go-signup'), onPressed: () => context.push('/signup'), child: Text(t.createAccount, style: const TextStyle(fontWeight: FontWeight.w800))),
+                        ]),
+                        if (DevSkip.enabled) ...[
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            key: const Key('dev-skip'),
+                            onPressed: busy ? null : () => _run(() => ref.read(authProvider.notifier).login(DevSkip.phone, DevSkip.password)),
+                            icon: const Icon(Icons.fast_forward_rounded), label: Text(t.skipLogin),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 12),
                       Center(child: TextButton.icon(onPressed: () => ref.read(localeProvider.notifier).set(ar ? 'en' : 'ar'), icon: const Icon(Icons.language_rounded, size: 18), label: Text(ar ? 'English' : 'العربية'))),

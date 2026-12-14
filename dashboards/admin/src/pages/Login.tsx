@@ -1,4 +1,4 @@
-import { errorMessage } from "@qatra/api-client";
+import { devLogin, devSkip, errorMessage } from "@qatra/api-client";
 import { Button, Card, Field, Input, useTheme } from "@qatra/ui";
 import { FormEvent, useState } from "react";
 import { ALLOWED, api } from "../lib";
@@ -11,6 +11,11 @@ export default function Login() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { dark, toggle } = useTheme();
+  const skip = async () => {  // TEMPORARY (see devSkip): remove before release
+    setErr(null);
+    setBusy(true);
+    try { await devLogin(api, [...ALLOWED]); } catch (x) { setErr(errorMessage(x)); } finally { setBusy(false); }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -45,6 +50,7 @@ export default function Login() {
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <Button type="submit" className="w-full" disabled={busy}>{mfa ? "تحقق" : "تسجيل الدخول"}</Button>
         </form>
+        {devSkip.enabled && !mfa && <Button variant="outline" className="mt-3 w-full border-dashed" disabled={busy} onClick={skip} data-testid="dev-skip">تخطي تسجيل الدخول (مؤقت للعرض)</Button>}
       </Card>
     </div>
   );

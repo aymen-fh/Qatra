@@ -17,6 +17,7 @@ class SimWorld:
         self.moisture = dict(zones)
         self.valve_open: dict[str, bool] = {z: False for z in zones}
         self.pump_on = False
+        self.tank_pct = 80.0  # water tank level; drains while the pump runs
         self.decay, self.gain, self.scale = decay_pct_per_hour, gain_pct_per_min, time_scale
         self.t0 = time.time()
 
@@ -25,6 +26,8 @@ class SimWorld:
 
     def tick(self, dt_s: float) -> None:
         dt = dt_s * self.scale
+        if self.pump_on:
+            self.tank_pct = max(0.0, self.tank_pct - 0.8 * dt / 60)
         for z in self.moisture:
             m = self.moisture[z] - self.decay * dt / 3600
             if self.pump_on and self.valve_open.get(z):
@@ -76,6 +79,18 @@ class SimPumpController:
         self.seen_nonces: set[str] = set()
         self.mute_acks = False  # test hook: simulate a lost ACK
         self._wd: asyncio.Task | None = None
+
+    async def publish_tank(self, empty_raw: int = 100, full_raw: int = 1700) -> None:
+        """The water level sensor on the pump controller: raw ADC between the empty and full calibration points."""
+        self.tank_seq = getattr(self, "tank_seq", 0) + 1
+        raw = int(empty_raw + (full_raw - empty_raw) * self.world.tank_pct / 100 + random.uniform(-6, 6))
+        await self.bus.publish(self.cfg.topic("dev", self.id, "telemetry"), {"seq": self.tank_seq, "ts": time.time(), "tank_raw": raw, "rssi": -58, "fw": "sim-0.1"})
+
+    async def run_tank(self, interval_s: float = 5) -> None:
+        tc = (self.cfg.farm_file.get("pump") or {}).get("tank_calib") or {}
+        while True:
+            await self.publish_tank(tc.get("empty_raw") or 100, tc.get("full_raw") or 1700)
+            await asyncio.sleep(interval_s)
 
     async def start(self) -> None:
         await self.bus.subscribe(self.cfg.topic("pump", self.id, "cmd"), self._on_cmd)

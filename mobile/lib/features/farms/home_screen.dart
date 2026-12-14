@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/top_bar.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
@@ -10,8 +11,7 @@ import '../../core/ui/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../zones/decision_ui.dart';
-import '../zones/irrigate_sheet.dart';
-import '../zones/zone_card.dart';
+import 'flow_diagram.dart';
 import 'models.dart';
 import 'providers.dart';
 
@@ -25,15 +25,7 @@ class HomeScreen extends ConsumerWidget {
     final farm = ref.watch(currentFarmProvider);
     final user = ref.watch(authProvider).valueOrNull?.user;
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 16,
-        title: Row(children: [
-          Container(width: 38, height: 38, decoration: BoxDecoration(color: forest, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.eco_rounded, color: Colors.white, size: 22)),
-          const SizedBox(width: 10),
-          Text(t.appName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
-        ]),
-        actions: [Padding(padding: const EdgeInsetsDirectional.only(end: 16), child: GestureDetector(onTap: () => context.go('/more'), child: CircleAvatar(backgroundColor: forest, child: Text((user?.fullName.characters.firstOrNull ?? '؟'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)))))],
-      ),
+      appBar: qAppBar(context, titleWidget: Text(t.appName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20))),
       body: farms.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorState(message: ApiException.from(e).message(t), onRetry: () => ref.read(farmsProvider.notifier).refresh()),
@@ -86,6 +78,7 @@ class _Body extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t.currentFarm, style: TextStyle(color: tones.muted, fontSize: 12)), Text(farm.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))])),
             if (farms.length > 1) Text(t.change, style: const TextStyle(color: forest, fontWeight: FontWeight.w800)),
+            IconButton(key: const Key('add-farm'), tooltip: t.addFarm, onPressed: () => context.push('/farms/new'), icon: const Icon(Icons.add_circle_outline_rounded)),
           ]),
         ),
         const SizedBox(height: 12),
@@ -110,17 +103,10 @@ class _Body extends ConsumerWidget {
             Align(alignment: AlignmentDirectional.centerStart, child: Text(updated == null ? t.noDataYet : t.updatedAgo(ago(t, updated)), style: TextStyle(color: tones.muted, fontSize: 12))),
           ]),
         ),
-        SectionTitle(t.zones, action: t.farmDetails, onAction: () => context.push('/farms/${farm.id}')),
+        SectionTitle(t.flowTitle),
         if (zonesAsync.isLoading && zones.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
         else if (zonesAsync.hasError && zones.isEmpty) ErrorState(message: ApiException.from(zonesAsync.error!).message(t), onRetry: () => ref.invalidate(zonesProvider(farm.id)))
-        else if (zones.isEmpty) QCard(child: Column(children: [Text(t.noZones, textAlign: TextAlign.center), const SizedBox(height: 12), FilledButton.icon(onPressed: () => context.push('/farms/${farm.id}/zones/new'), icon: const Icon(Icons.add), label: Text(t.addZone))]))
-        else for (final z in sorted) Padding(padding: const EdgeInsets.only(bottom: 12), child: ZoneCard(zone: z)),
-        SectionTitle(t.waterUsage),
-        Row(children: [
-          Expanded(child: _Tile(icon: Icons.bar_chart_rounded, title: t.waterUsage, onTap: () => context.push('/usage?farm=${farm.id}'))),
-          const SizedBox(width: 12),
-          Expanded(child: _Tile(icon: Icons.notifications_none_rounded, title: t.alertCenter, onTap: () => context.go('/alerts'))),
-        ]),
+        else FlowDiagram(farm: farm, zones: zones),
       ]),
     );
   }
@@ -153,12 +139,6 @@ class _Recommendation extends ConsumerWidget {
             if (p.recommendedVolumeL != null) Expanded(child: _Fact(Icons.water_drop_outlined, t.recommendedWater, t.liters(fmtNum(p.recommendedVolumeL)))),
           ]),
         ],
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: FilledButton.icon(onPressed: zone.isIrrigating || zone.mode == 'off' ? null : () => showIrrigateSheet(context, ref, zone), icon: const Icon(Icons.water_drop_rounded), label: Text(zone.isIrrigating ? t.irrigationInProgress : t.startIrrigation))),
-          const SizedBox(width: 10),
-          OutlinedButton(onPressed: () => context.push('/zones/${zone.id}?farm=${zone.farmId}'), child: Text(t.zoneDetails)),
-        ]),
       ]),
     );
   }
@@ -175,13 +155,4 @@ class _Fact extends StatelessWidget {
         Text(label, style: TextStyle(color: context.tones.muted, fontSize: 12)),
         Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
       ]);
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile({required this.icon, required this.title, required this.onTap});
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => QCard(onTap: onTap, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [ToneIcon(icon), const SizedBox(height: 10), Text(title, style: const TextStyle(fontWeight: FontWeight.w800))]));
 }

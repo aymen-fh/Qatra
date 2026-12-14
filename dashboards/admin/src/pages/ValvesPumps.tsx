@@ -11,7 +11,7 @@ export default function ValvesPumps() {
   const bad = !(Number(min) > 0 && Number(min) <= 5);
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">الصمامات والمضخات</h1>
+      <h1 className="page-title" data-eyebrow="البنية التحتية">الصمامات والمضخات</h1>
       <Card title="الصمامات">
         {v.isLoading ? <Spinner /> : v.isError ? <ErrorState text="تعذّر تحميل الصمامات." onRetry={() => v.refetch()} /> : <Table rows={v.data!.items} rowKey={(x) => x.id} empty="لا توجد صمامات" cols={[
           { header: "المنطقة", cell: (x) => <b>{x.zone_name}</b> }, { header: "المشغّل", cell: (x) => (x.driver === "gateway_gpio" ? "GPIO البوابة" : "ESP32") },

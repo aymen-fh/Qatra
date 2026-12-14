@@ -131,6 +131,11 @@ class EdgeDB:
                            "min_valid=excluded.min_valid,max_valid=excluded.max_valid",
                            (f"{d['id']}:{kind}", d["id"], d.get("zone_id"), kind, model, unit,
                             calib.get("dry_raw") if kind == "soil_moisture" else None, calib.get("wet_raw") if kind == "soil_moisture" else None, lo, hi))
+            if d["type"] == "pump_controller":  # tank level sensor rides on the pump controller (next to the tank); dry_raw = empty, wet_raw = full
+                tc = (cfg_file.get("pump") or {}).get("tank_calib") or {}
+                self.x("INSERT INTO sensors(id,device_id,zone_id,kind,model,unit,calib_dry_raw,calib_wet_raw,min_valid,max_valid) VALUES(?,?,?,?,?,?,?,?,?,?) "
+                       "ON CONFLICT(id) DO UPDATE SET calib_dry_raw=excluded.calib_dry_raw,calib_wet_raw=excluded.calib_wet_raw",
+                       (f"{d['id']}:water_level", d["id"], None, "water_level", "Water Level Sensor", "%", tc.get("empty_raw"), tc.get("full_raw"), 0, 100))
         for v in cfg_file["valves"]:
             self.x("INSERT INTO valves(zone_id,driver,relay_channel,gpio_line,active_low) VALUES(?,?,?,?,?) ON CONFLICT(zone_id) DO UPDATE SET "
                    "driver=excluded.driver,relay_channel=excluded.relay_channel,gpio_line=excluded.gpio_line,active_low=excluded.active_low",

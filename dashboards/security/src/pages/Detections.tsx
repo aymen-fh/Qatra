@@ -14,7 +14,7 @@ export default function Detections() {
   const open = useAct((id: string) => api.post(`/security/detections/${id}/open-case`), { ok: "فُتحت القضية", invalidate: ["/security/detections", "/security/cases"] });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold">كشوفات الـ IDS</h1>
+      <h1 className="page-title" data-eyebrow="المراقبة">كشوفات الـ IDS</h1>
       <Card actions={<>
         <Select aria-label="النوع" className="!w-auto !py-1.5" value={label} onChange={(e) => { setLabel(e.target.value); setOffset(0); }}><option value="">كل الأنواع</option>{Object.entries(ATTACK_AR).filter(([k]) => k !== "normal").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select aria-label="المصدر" className="!w-auto !py-1.5" value={detector} onChange={(e) => { setDetector(e.target.value); setOffset(0); }}><option value="">كل المصادر</option><option value="rule">قواعد</option><option value="signature">توقيعات</option><option value="http_model">نموذج HTTP</option><option value="flow_model">نموذج الشبكة</option></Select>

@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Principal, get_db, get_principal, require_role
 from app.db.base import utcnow
-from app.models import (Alert, Crop, Farm, IrrigationCommand, IrrigationEvent, Notification, Prediction, PushToken, Sensor, SensorReading,
+from app.services import explain as explain_svc, season
+from app.models import (Alert, Crop, Device, Farm, IrrigationCommand, IrrigationEvent, Notification, Prediction, PushToken, Sensor, SensorReading,
                         SoilType, Valve, Zone)
 
 router = APIRouter(tags=["farmer"])
@@ -251,6 +252,23 @@ async def latest_readings(db: AsyncSession, zone_id: uuid.UUID) -> dict:
     return out
 
 
+TANK_LOW_PCT, TANK_EMPTY_PCT, TANK_STALE = 25.0, 10.0, timedelta(minutes=15)
+
+
+@router.get("/farms/{farm_id}/tank")
+async def tank(farm_id: uuid.UUID, p: Principal = Depends(farmer), db: AsyncSession = Depends(get_db)):
+    """Water-tank level from the level sensor on the pump controller. status: ok | low | empty | stale (no recent reading) | unknown (no sensor/reading)."""
+    f = await own_farm(farm_id, p, db)
+    row = (await db.execute(select(SensorReading.value, SensorReading.raw_value, SensorReading.recorded_at, SensorReading.quality).join(Sensor, Sensor.id == SensorReading.sensor_id)
+                            .join(Device, Device.id == Sensor.device_id).where(Device.farm_id == f.id, Sensor.kind == "water_level", SensorReading.quality != "invalid")
+                            .order_by(SensorReading.recorded_at.desc()).limit(1))).first()
+    if row is None:
+        return {"level_pct": None, "raw": None, "updated_at": None, "status": "unknown"}
+    at = row.recorded_at if row.recorded_at.tzinfo else row.recorded_at.replace(tzinfo=timezone.utc)
+    status = "stale" if utcnow() - at > TANK_STALE else "empty" if row.value < TANK_EMPTY_PCT else "low" if row.value < TANK_LOW_PCT else "ok"
+    return {"level_pct": round(row.value, 1), "raw": row.raw_value, "updated_at": at, "status": status, "quality": row.quality}
+
+
 @router.get("/zones/{zone_id}/latest")
 async def zone_latest(zone_id: uuid.UUID, p: Principal = Depends(farmer), db: AsyncSession = Depends(get_db)):
     z = await own_zone(zone_id, p, db)
@@ -460,7 +478,7 @@ def _alert(a: Alert) -> dict:
 @router.get("/farms/{farm_id}/alerts")
 async def farm_alerts(farm_id: uuid.UUID, limit: int = Query(default=50, ge=1, le=200), p: Principal = Depends(farmer), db: AsyncSession = Depends(get_db)):
     f = await own_farm(farm_id, p, db)
-    rows = (await db.execute(select(Alert).where(Alert.farm_id == f.id).order_by(Alert.created_at.desc()).limit(limit))).scalars()
+    rows = (await db.execute(select(Alert).where(Alert.farm_id == f.id, Alert.kind != "help_request").order_by(Alert.created_at.desc()).limit(limit))).scalars()
     return [_alert(a) for a in rows]
 
 
@@ -501,6 +519,76 @@ async def read_all(p: Principal = Depends(get_principal), db: AsyncSession = Dep
     await db.commit()
 
 
+class _Subject:
+    """A notification row, or an alert shown in the app's notification list (ids look like `alert:<uuid>`)."""
+
+    def __init__(self, id_: str, title: str, body: str, data: dict | None, zone_id: uuid.UUID | None):
+        self.id, self.title, self.body, self.data, self.zone_id = id_, title, body, data, zone_id
+
+
+async def _subject(db: AsyncSession, p: Principal, raw_id: str) -> _Subject:
+    try:
+        if raw_id.startswith("alert:"):
+            a = await db.get(Alert, uuid.UUID(raw_id[6:]))
+            farm = await db.get(Farm, a.farm_id) if a and a.farm_id else None
+            if a is None or farm is None or farm.owner_id != p.user.id:
+                raise HTTPException(404, "not_found")
+            return _Subject(raw_id, "قطرة", a.message_ar, {"kind": a.kind, "zone_id": str(a.zone_id) if a.zone_id else None}, a.zone_id)
+        n = await db.get(Notification, uuid.UUID(raw_id))
+    except ValueError:
+        raise HTTPException(404, "not_found")
+    if n is None or n.user_id != p.user.id:
+        raise HTTPException(404, "not_found")
+    zid = (n.data or {}).get("zone_id")
+    return _Subject(raw_id, n.title_ar, n.body_ar, n.data, uuid.UUID(zid) if zid else None)
+
+
+@router.get("/notifications/{notification_id}/explain")
+async def explain_notification(notification_id: str, p: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)):
+    """Step 1: what this notification means and what to do, in plain words (built-in guide, no AI, nothing leaves the server)."""
+    n = await _subject(db, p, notification_id)
+    return explain_svc.explain(n.title, n.body, n.data)
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=300)
+
+
+_asks: dict[uuid.UUID, list[float]] = {}
+ASKS_PER_HOUR = 20
+
+
+@router.post("/notifications/{notification_id}/ask")
+async def ask_about_notification(notification_id: str, body: AskIn, request: Request, p: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)):
+    """Step 2: the farmer asks in their own words. Answer from the AI when configured, else from the guide. `resolved=false` means: offer 'contact the admin'."""
+    import time
+    n = await _subject(db, p, notification_id)
+    now = time.time()
+    hist = [t for t in _asks.get(p.user.id, []) if now - t < 3600]
+    if len(hist) >= ASKS_PER_HOUR:
+        raise HTTPException(429, "too_many_requests")
+    _asks[p.user.id] = hist + [now]
+    s = request.app.state.settings
+    answer, source = None, "guide"
+    if s.ai_api_key:
+        answer, source = await explain_svc.ask_ai(s.ai_api_key, s.ai_model, n.title, n.body, body.question), "ai"
+    else:
+        answer = explain_svc.guide_answer(body.question, n.data)
+    return {"answer": answer, "source": source if answer else None, "resolved": answer is not None}
+
+
+@router.post("/notifications/{notification_id}/contact-admin", status_code=201)
+async def contact_admin(notification_id: str, p: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)):
+    """Step 3: the farmer still does not understand: tell the admin (an alert in the admin dashboard)."""
+    n = await _subject(db, p, notification_id)
+    zone = await db.get(Zone, n.zone_id) if n.zone_id else None
+    db.add(Alert(farm_id=zone.farm_id if zone else None, zone_id=zone.id if zone else None, kind="help_request", severity="medium",
+                 message_ar=f"المزارع {p.user.full_name} لم يفهم هذا الإشعار ويطلب مساعدة: «{n.body[:300]}»", message_en=f"Farmer {p.user.full_name} did not understand a notification and asks for help.",
+                 data={"notification_id": n.id, "user_id": str(p.user.id), "kind": explain_svc.kind_of(n.data)}))
+    await db.commit()
+    return {"sent": True}
+
+
 class PushTokenIn(BaseModel):
     fcm_token: str = Field(min_length=20, max_length=400)
     platform: str = Field(pattern="^(android|ios|web)$")
@@ -526,11 +614,25 @@ async def delete_push_token(body: PushTokenIn, p: Principal = Depends(get_princi
 
 # ---------------------------------------------------------------- catalogue
 @router.get("/crops")
-async def crops(_: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(Crop).where(Crop.is_active.is_(True)).order_by(Crop.name_en))).scalars()
-    return [{"id": c.id, "code": c.code, "name_ar": c.name_ar, "name_en": c.name_en, "category": c.category,
+async def crops(all: bool = False, _: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)):
+    """Catalogue crops. Default: only the ones the admin enabled; `all=true` lists the whole FAO catalogue (disabled ones can be shown but not chosen)."""
+    q = select(Crop).order_by(Crop.name_en)
+    if not all:
+        q = q.where(Crop.is_active.is_(True))
+    rows = (await db.execute(q)).scalars()
+    return [{"id": c.id, "code": c.code, "is_active": c.is_active, "name_ar": c.name_ar, "name_en": c.name_en, "category": c.category,
              "is_perennial": c.is_perennial, "p_fraction": c.p_fraction, "root_depth_min_m": c.root_depth_min_m,
              "root_depth_max_m": c.root_depth_max_m} for c in rows]
+
+
+@router.get("/crops/{crop_id}/planting-check")
+async def planting_check(crop_id: uuid.UUID, on: date | None = None, _: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)):
+    """Is the given day (default: today, Africa/Tripoli) a good time to plant this crop? Drives the warning when a farmer adds a crop."""
+    crop = await db.get(Crop, crop_id)
+    if crop is None or not crop.is_active:
+        raise HTTPException(404, "crop_not_found")
+    day = on or datetime.now(ZoneInfo("Africa/Tripoli")).date()
+    return {"crop_id": crop.id, "date": day.isoformat(), **season.check(crop.code, crop.name_ar, day)}
 
 
 @router.get("/soil-types")

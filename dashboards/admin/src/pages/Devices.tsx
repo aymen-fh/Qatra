@@ -41,7 +41,7 @@ export default function Devices() {
   const g = useGet<{ items: any[] }>([], "/admin/gateways", undefined, { refetchInterval: 30_000 });
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-xl font-extrabold">الأجهزة والبوابات</h1><Button onClick={() => setReg(true)}>+ تسجيل جهاز</Button></div>
+      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="البنية التحتية">الأجهزة والبوابات</h1><Button onClick={() => setReg(true)}>+ تسجيل جهاز</Button></div>
       <Card title="البوابات الطرفية (Banana Pi)">
         {g.isLoading ? <Spinner /> : <Table rows={g.data?.items ?? []} rowKey={(x) => x.id} empty="لا توجد بوابات" cols={[
           { header: "البوابة", cell: (x) => <b>{x.name}</b> }, { header: "الموديل", cell: (x) => x.hardware_model ?? "—" }, { header: "الوكيل", cell: (x) => <span dir="ltr">{x.agent_version ?? "—"}</span> },

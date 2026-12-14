@@ -1,0 +1,16 @@
+/* Security dashboard colours: same design as the admin dashboard, in navy and indigo so the two consoles are told apart at a glance. */
+:root {
+  --bg: #f4f6fb; --surface: #ffffff; --surface-soft: #f7f8fc; --ink: #141b2e; --muted: #66708a; --line: #e2e6f0;
+  --brand: #4f46e5; --brand-dark: #4338ca; --brand-soft: #eef2ff; --brand-shadow: rgba(79, 70, 229, .25);
+  --green: #16845b; --green-dark: #0d6847; --green-soft: #e6f5ee; --blue: #2877d4; --blue-soft: #eaf3fc; --amber: #d58b13; --amber-soft: #fff4dc;
+  --red: #d74747; --red-soft: #feecec; --purple: #7259c7; --purple-soft: #f0edfb;
+  --sidebar: #0b1020; --sidebar-muted: #97a1bd; --side-glow: #232c5c; --side-active: rgba(99, 102, 241, .2); --side-accent: #818cf8; --side-accent-soft: #c7d2fe;
+  --side-faint: #6c7896; --side-avatar: #2a3366; --side-avatar-ink: #e0e7ff; --mark-a: #6366f1; --mark-b: #4338ca;
+  --shadow: 0 1px 2px rgba(20, 27, 46, .03), 0 8px 28px rgba(30, 39, 64, .06); --header: rgba(255, 255, 255, .92);
+}
+.dark {
+  --bg: #0b1020; --surface: #141b2e; --surface-soft: #1b2338; --ink: #e8ecf6; --muted: #94a0ba; --line: #2e3852;
+  --brand: #818cf8; --brand-dark: #a5b4fc; --brand-soft: #232a52;
+  --green: #3fbf88; --green-dark: #83dcaf; --green-soft: #173e2d; --blue: #8bc1ff; --blue-soft: #193851; --amber: #f0c16b; --amber-soft: #3d311b;
+  --red: #ffabab; --red-soft: #452727; --purple: #c0aff2; --purple-soft: #302945; --shadow: none; --header: rgba(20, 27, 46, .92);
+}
