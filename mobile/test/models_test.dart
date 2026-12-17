@@ -50,7 +50,7 @@ void main() {
 
   test('water usage parses series and zones', () {
     final u = WaterUsage.fromJson({'period': 'week', 'total_l': 120.5, 'events': 2, 'saved_l': null, 'baseline_l': null,
-      'series': [{'t': '2026-07-01T00:00:00+02:00', 'liters': 60}, {'t': '2026-07-02T00:00:00+02:00', 'liters': 60.5}], 'by_zone': [{'zone_id': 'z', 'name': 'بطاطا', 'liters': 120.5}]});
+      'series': [{'t': '2026-07-01T00:00:00+02:00', 'liters': 60}, {'t': '2026-07-02T00:00:00+02:00', 'liters': 60.5}], 'by_line': [{'line_id': 'z', 'name': 'بطاطا', 'liters': 120.5}]});
     expect(u.series.length, 2);
     expect(u.byZone.single, ('بطاطا', 120.5));
     expect(u.savedL, isNull);

@@ -180,7 +180,7 @@ class WaterUsage {
   factory WaterUsage.fromJson(Map<String, dynamic> j) => WaterUsage(
       period: j['period'] as String, totalL: asDouble(j['total_l']) ?? 0, events: asInt(j['events']) ?? 0, savedL: asDouble(j['saved_l']), baselineL: asDouble(j['baseline_l']),
       series: [for (final p in asList(j['series'])) (DateTime.parse((p as Map)['t'] as String), asDouble(p['liters']) ?? 0)],
-      byZone: [for (final z in asList(j['by_zone'])) ((z as Map)['name'] as String, asDouble(z['liters']) ?? 0)]);
+      byZone: [for (final z in asList(j['by_line'])) ((z as Map)['name'] as String, asDouble(z['liters']) ?? 0)]);
 }
 
 class NotificationItem {

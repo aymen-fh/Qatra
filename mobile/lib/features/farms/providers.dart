@@ -123,7 +123,7 @@ class ZonesNotifier extends FamilyAsyncNotifier<List<Zone>, String> {
   void _onEvent(Map<String, dynamic> m) {
     final zones = state.valueOrNull;
     if (zones == null) return;
-    final id = m['zone_id'] as String?;
+    final id = m['line_id'] as String?;
     final idx = id == null ? -1 : zones.indexWhere((z) => z.id == id);
     if (idx < 0) return;
     final z = zones[idx];
@@ -160,12 +160,12 @@ final zonesProvider = AsyncNotifierProvider.family<ZonesNotifier, List<Zone>, St
 final liveBinderProvider = Provider<void>((ref) {
   final farm = ref.watch(currentFarmProvider);
   final zones = farm == null ? null : ref.watch(zonesProvider(farm.id)).valueOrNull;
-  ref.read(liveProvider).setChannels({if (farm != null) 'farm:${farm.id}', for (final z in zones ?? const <Zone>[]) 'zone:${z.id}'});
+  ref.read(liveProvider).setChannels({if (farm != null) 'farm:${farm.id}', for (final z in zones ?? const <Zone>[]) 'line:${z.id}'});
 });
 
 final recommendationProvider = FutureProvider.autoDispose.family<Prediction?, String>((ref, zoneId) {
   ref.listen(liveEventsProvider, (_, n) => n.whenData((m) {
-        if (m['type'] == 'prediction' && m['zone_id'] == zoneId) ref.invalidateSelf();
+        if (m['type'] == 'prediction' && m['line_id'] == zoneId) ref.invalidateSelf();
       }));
   return ref.read(apiProvider).recommendation(zoneId);
 });
@@ -180,7 +180,7 @@ final readingsProvider = FutureProvider.autoDispose.family<List<ReadingPoint>, (
 
 final irrigationEventsProvider = FutureProvider.autoDispose.family<List<IrrigationEvent>, String>((ref, zoneId) {
   ref.listen(liveEventsProvider, (_, n) => n.whenData((m) {
-        if (m['type'] == 'irrigation' && m['zone_id'] == zoneId) ref.invalidateSelf();
+        if (m['type'] == 'irrigation' && m['line_id'] == zoneId) ref.invalidateSelf();
       }));
   return ref.read(apiProvider).events(zoneId);
 });

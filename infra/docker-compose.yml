@@ -1,0 +1,57 @@
+# Qatra server stack (Banana Pi BPI-M5 or any Linux host): MongoDB + Mosquitto (TLS) + the Node API (REST, WebSocket, MQTT worker, AI engine, IDS).
+# NOT RUN YET (Docker is not installed on the dev machine). Prepare first:  make secrets  (JWT + forensics keys + backend/.env),  make pki,  make acl FARM=<id>.
+# Required in infra/.env (git-ignored): MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD, MQTT_PASSWORD.  Dashboards: `make dashboards-build`, serve with nginx (nginx/dashboards.conf.example).
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--auth", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set in infra/.env}
+      MONGO_INITDB_DATABASE: qatra
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set in infra/.env}
+    volumes:
+      - mongo-data:/data/db
+      - ./mongo/init-roles.js:/docker-entrypoint-initdb.d/10-roles.js:ro
+    healthcheck: {test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"], interval: 5s, retries: 12}
+    restart: unless-stopped
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports: ["8883:8883"]
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ../secrets/pki/ca.crt:/mosquitto/certs/ca.crt:ro
+      - ../secrets/pki/server.crt:/mosquitto/certs/server.crt:ro
+      - ../secrets/pki/server.key:/mosquitto/certs/server.key:ro
+      - mqtt-data:/mosquitto/data
+      - mqtt-log:/mosquitto/log
+    restart: unless-stopped
+  api:
+    build: {context: .., dockerfile: backend/Dockerfile}
+    env_file: ../backend/.env
+    environment:
+      NODE_ENV: production
+      SIMULATE_HARDWARE: "false"
+      MONGO_URL: mongodb://qatra_app:${MONGO_APP_PASSWORD}@mongo:27017/qatra?authSource=qatra
+      MQTT_URL: mqtts://mosquitto:8883
+      MQTT_USERNAME: qatra-server
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?set in infra/.env}
+      MQTT_CA_PATH: /run/secrets/mqtt_ca
+      JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public
+      FORENSICS_KEY_PATH: /run/secrets/forensics_key
+      EVIDENCE_DIR: /data/evidence
+      TRUST_PROXY: "172.16.0.0/12,127.0.0.1"
+    secrets: [jwt_private, jwt_public, forensics_key, mqtt_ca]
+    volumes: [evidence:/data/evidence, ../ml:/app/ml:ro]
+    depends_on: {mongo: {condition: service_healthy}, mosquitto: {condition: service_started}}
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+secrets:
+  jwt_private: {file: ../backend/secrets/jwt_private.pem}
+  jwt_public: {file: ../backend/secrets/jwt_public.pem}
+  forensics_key: {file: ../backend/secrets/forensics_key.b64}
+  mqtt_ca: {file: ../secrets/pki/ca.crt}
+volumes: {mongo-data: {}, mqtt-data: {}, mqtt-log: {}, evidence: {}}

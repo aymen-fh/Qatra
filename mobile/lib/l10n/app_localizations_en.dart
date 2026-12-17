@@ -108,14 +108,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errConfirmation => 'Confirmation is required.';
 
   @override
-  String get errMaxRuntime => 'Duration exceeds this zone\'s maximum runtime.';
+  String get errMaxRuntime =>
+      'Duration exceeds this irrigation line\'s maximum runtime.';
 
   @override
   String get errFlowUnknown =>
-      'Flow rate is unknown for this zone. Add emitter count and rate.';
+      'Flow rate is unknown for this irrigation line. Add emitter count and rate.';
 
   @override
-  String get errAlreadyIrrigating => 'This zone is already irrigating.';
+  String get errAlreadyIrrigating =>
+      'This irrigation line is already irrigating.';
 
   @override
   String get errTooSoon =>
@@ -125,7 +127,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errTooMany => 'Too many commands in the last hour.';
 
   @override
-  String get errZoneOff => 'The zone is switched off. Change its mode first.';
+  String get errZoneOff =>
+      'The irrigation line is switched off. Change its mode first.';
 
   @override
   String get errNotIrrigating => 'Nothing is irrigating to stop.';
@@ -345,22 +348,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manualControl => 'Manual control is enabled for your account';
 
   @override
-  String get zones => 'Zones';
+  String get zones => 'Irrigation lines';
 
   @override
-  String get zone => 'Zone';
+  String get zone => 'Irrigation line';
 
   @override
-  String get zoneDetails => 'Zone details';
+  String get zoneDetails => 'Line details';
 
   @override
-  String get addZone => 'Add zone';
+  String get addZone => 'Add irrigation line';
 
   @override
-  String get editZone => 'Edit zone';
+  String get editZone => 'Edit irrigation line';
 
   @override
-  String get noZones => 'No zones yet. Add the first zone of your farm.';
+  String get noZones =>
+      'No irrigation lines yet. Add the first irrigation line of your farm.';
 
   @override
   String get addFarm => 'Add farm';
@@ -393,7 +397,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get defaultSoil => 'Default soil type';
 
   @override
-  String get zoneName => 'Zone name';
+  String get zoneName => 'Irrigation line name';
 
   @override
   String get crop => 'Crop';
@@ -448,13 +452,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteFarmText =>
-      'The farm and its zones will be removed from your account.';
+      'The farm and its irrigation lines will be removed from your account.';
 
   @override
-  String get deleteZoneTitle => 'Delete this zone?';
+  String get deleteZoneTitle => 'Delete this irrigation line?';
 
   @override
-  String get deleteZoneText => 'The zone will be removed from your farm.';
+  String get deleteZoneText =>
+      'The irrigation line will be removed from your farm.';
 
   @override
   String get modeAuto => 'Automatic';
@@ -475,7 +480,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modeManualHelp => 'No automatic irrigation; you are in control.';
 
   @override
-  String get modeOffHelp => 'The zone is fully disabled.';
+  String get modeOffHelp => 'The irrigation line is fully disabled.';
 
   @override
   String get liveReadings => 'Live readings';
@@ -572,7 +577,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Compared to a fixed daily schedule that replaces crop water use.';
 
   @override
-  String get byZone => 'By zone';
+  String get byZone => 'By irrigation line';
 
   @override
   String get irrigationEvents => 'Irrigation events';
@@ -753,7 +758,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'All irrigation control is on this page only';
 
   @override
-  String get modeHelpShort => 'How does irrigation work in this zone?';
+  String get modeHelpShort =>
+      'How does irrigation work in this irrigation line?';
 
   @override
   String get helpContactHint =>
@@ -778,7 +784,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flowNoCrop => 'No crop';
 
   @override
-  String get flowDetails => 'Zone details';
+  String get flowDetails => 'Line details';
 
   @override
   String get flowRunning => 'Irrigating now';
@@ -842,7 +848,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sharedPumpNote =>
-      'There is one pump, so its flow is shared between the open valves; each zone may get less water than usual.';
+      'There is one pump, so its flow is shared between the open valves; each irrigation line may get less water than usual.';
 
   @override
   String multiSent(int n) {

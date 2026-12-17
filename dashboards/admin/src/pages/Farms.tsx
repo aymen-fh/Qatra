@@ -3,8 +3,8 @@ import { useContext, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DECISION_AR, List, METHOD_AR, MODE_AR, SOIL_AR, api, useAct, useGet } from "../lib";
 
-type Farm = { id: string; name: string; location_text?: string; lat?: number; lng?: number; area_m2?: number; owner_id: string; owner_name: string; zones: number; default_soil_type?: string; water_source?: string };
-type Zone = { id: string; name: string; mode: string; area_m2: number; soil_type: string; irrigation_method: string; flow_rate_lpm?: number; max_runtime_min: number; moisture_target: number; planting_date?: string;
+type Farm = { id: string; name: string; location_text?: string; lat?: number; lng?: number; area_m2?: number; owner_id: string; owner_name: string; lines: number; default_soil_type?: string; water_source?: string };
+type Line = { id: string; name: string; mode: string; area_m2: number; soil_type: string; irrigation_method: string; flow_rate_lpm?: number; max_runtime_min: number; moisture_target: number; planting_date?: string;
   crop?: { id: string; name_ar: string }; theta_crit?: number; latest?: { soil_moisture_pct?: number; air_temp_c?: number; air_humidity_pct?: number; updated_at?: string };
   decision?: { decision: string; hours_to_threshold?: number }; valve_state?: string; irrigation?: { status: string } | null };
 
@@ -49,12 +49,12 @@ export function Farms() {
   const nav = useNavigate();
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="الزراعة">المزارع والمناطق</h1><Button onClick={() => setAdding(true)}>+ إضافة مزرعة</Button></div>
+      <div className="flex items-center justify-between"><h1 className="page-title" data-eyebrow="الزراعة">المزارع وخطوط الري</h1><Button onClick={() => setAdding(true)}>+ إضافة مزرعة</Button></div>
       <Card>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر تحميل المزارع." onRetry={() => r.refetch()} /> : (<>
           <Table rows={r.data!.items} rowKey={(f) => f.id} onRow={(f) => nav(`/farms/${f.id}`)} empty="لا توجد مزارع" cols={[
             { header: "المزرعة", cell: (f) => <b>{f.name}</b> }, { header: "المالك", cell: (f) => f.owner_name }, { header: "الموقع", cell: (f) => f.location_text ?? "—" },
-            { header: "المساحة", cell: (f) => <><Num>{fmtNum(f.area_m2)}</Num> م²</> }, { header: "المناطق", cell: (f) => <Num>{f.zones}</Num> }]} />
+            { header: "المساحة", cell: (f) => <><Num>{fmtNum(f.area_m2)}</Num> م²</> }, { header: "خطوط الري", cell: (f) => <Num>{f.lines}</Num> }]} />
           <Pager total={r.data!.total} limit={20} offset={offset} onChange={setOffset} />
         </>)}
       </Card>
@@ -63,17 +63,17 @@ export function Farms() {
   );
 }
 
-function ZoneForm({ farmId, zone, onClose }: { farmId: string; zone?: Zone; onClose: () => void }) {
+function LineForm({ farmId, line, onClose }: { farmId: string; line?: Line; onClose: () => void }) {
   const crops = useGet<{ items: { id: string; name_ar: string; is_active: boolean }[] }>([], "/admin/crops", { include_inactive: false });
-  const [f, setF] = useState({ name: zone?.name ?? "", crop_id: zone?.crop?.id ?? "", area_m2: String(zone?.area_m2 ?? ""), soil_type: zone?.soil_type ?? "medium", irrigation_method: zone?.irrigation_method ?? "drip",
-    planting_date: zone?.planting_date ?? "", flow_rate_lpm: String(zone?.flow_rate_lpm ?? ""), moisture_target: String(zone?.moisture_target ?? 90), max_runtime_min: String(zone?.max_runtime_min ?? 60) });
+  const [f, setF] = useState({ name: line?.name ?? "", crop_id: line?.crop?.id ?? "", area_m2: String(line?.area_m2 ?? ""), soil_type: line?.soil_type ?? "medium", irrigation_method: line?.irrigation_method ?? "drip",
+    planting_date: line?.planting_date ?? "", flow_rate_lpm: String(line?.flow_rate_lpm ?? ""), moisture_target: String(line?.moisture_target ?? 90), max_runtime_min: String(line?.max_runtime_min ?? 60) });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const body = () => ({ name: f.name.trim(), crop_id: f.crop_id, area_m2: Number(f.area_m2), soil_type: f.soil_type, irrigation_method: f.irrigation_method, planting_date: f.planting_date || null,
     flow_rate_lpm: f.flow_rate_lpm ? Number(f.flow_rate_lpm) : null, moisture_target: Number(f.moisture_target), max_runtime_min: Number(f.max_runtime_min) });
-  const save = useAct(() => zone ? api.patch(`/admin/zones/${zone.id}`, body()) : api.post(`/admin/farms/${farmId}/zones`, body()), { ok: "تم الحفظ", invalidate: ["/admin/farms", "/admin/zones"], onDone: onClose });
+  const save = useAct(() => line ? api.patch(`/admin/lines/${line.id}`, body()) : api.post(`/admin/farms/${farmId}/lines`, body()), { ok: "تم الحفظ", invalidate: ["/admin/farms", "/admin/lines"], onDone: onClose });
   const submit = () => {
     const e: Record<string, string> = {};
-    if (!f.name.trim()) e.name = "اسم المنطقة مطلوب";
+    if (!f.name.trim()) e.name = "اسم خط الري مطلوب";
     if (!f.crop_id) e.crop_id = "اختر المحصول";
     if (!(Number(f.area_m2) > 0)) e.area_m2 = "المساحة يجب أن تكون أكبر من صفر";
     if (f.flow_rate_lpm && !(Number(f.flow_rate_lpm) > 0)) e.flow_rate_lpm = "قيمة غير صالحة";
@@ -82,9 +82,9 @@ function ZoneForm({ farmId, zone, onClose }: { farmId: string; zone?: Zone; onCl
     if (!Object.keys(e).length) save.mutate();
   };
   return (
-    <Modal title={zone ? "تعديل منطقة" : "إضافة منطقة"} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button disabled={save.isPending} onClick={submit}>حفظ</Button></>}>
+    <Modal title={line ? "تعديل خط ري" : "إضافة خط ري"} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button disabled={save.isPending} onClick={submit}>حفظ</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="اسم المنطقة" error={errs.name}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="اسم خط الري" error={errs.name}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="المحصول" error={errs.crop_id} hint="المحاصيل المفعّلة فقط"><Select value={f.crop_id} onChange={(e) => setF({ ...f, crop_id: e.target.value })}><option value="">— اختر —</option>{crops.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name_ar}</option>)}</Select></Field>
         <Field label="المساحة (م²)" error={errs.area_m2}><Input dir="ltr" inputMode="decimal" value={f.area_m2} onChange={(e) => setF({ ...f, area_m2: e.target.value })} /></Field>
         <Field label="تاريخ الزراعة"><Input dir="ltr" type="date" value={f.planting_date} onChange={(e) => setF({ ...f, planting_date: e.target.value })} /></Field>
@@ -98,27 +98,27 @@ function ZoneForm({ farmId, zone, onClose }: { farmId: string; zone?: Zone; onCl
   );
 }
 
-function IrrigateDialog({ zone, onClose }: { zone: Zone; onClose: () => void }) {
+function IrrigateDialog({ line, onClose }: { line: Line; onClose: () => void }) {
   const [min, setMin] = useState("10");
-  const go = useAct(() => api.post(`/admin/zones/${zone.id}/irrigate`, { duration_min: Number(min), confirm: true }), { ok: "تم إرسال أمر الري إلى البوابة", invalidate: ["/admin/farms", "/admin/irrigation"], onDone: onClose });
-  const bad = !(Number(min) > 0) || Number(min) > zone.max_runtime_min;
+  const go = useAct(() => api.post(`/admin/lines/${line.id}/irrigate`, { duration_min: Number(min), confirm: true }), { ok: "تم إرسال أمر الري إلى البوابة", invalidate: ["/admin/farms", "/admin/irrigation"], onDone: onClose });
+  const bad = !(Number(min) > 0) || Number(min) > line.max_runtime_min;
   return (
-    <Confirm title={`تشغيل الري يدوياً: ${zone.name}`} confirmLabel="بدء الري" busy={go.isPending || bad} onConfirm={() => go.mutate()} onClose={onClose}
-      text={<span className="block space-y-3"><span className="block">سيُرسل الأمر إلى البوابة الطرفية وتطبّق عليه قيود السلامة. الحد الأقصى <Num>{zone.max_runtime_min}</Num> دقيقة.</span>
+    <Confirm title={`تشغيل الري يدوياً: ${line.name}`} confirmLabel="بدء الري" busy={go.isPending || bad} onConfirm={() => go.mutate()} onClose={onClose}
+      text={<span className="block space-y-3"><span className="block">سيُرسل الأمر إلى البوابة الطرفية وتطبّق عليه قيود السلامة. الحد الأقصى <Num>{line.max_runtime_min}</Num> دقيقة.</span>
         <Field label="المدة (دقيقة)" error={bad ? "مدة غير صالحة" : null}><Input dir="ltr" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} /></Field></span>} />
   );
 }
 
 export function FarmDetail() {
   const { id } = useParams();
-  const r = useGet<Farm & { zones: Zone[] }>([id], `/admin/farms/${id}`, undefined, { refetchInterval: 20_000 });
-  const [zoneForm, setZoneForm] = useState<Zone | "new" | null>(null);
-  const [irr, setIrr] = useState<Zone | null>(null);
-  const [del, setDel] = useState<Zone | null>(null);
+  const r = useGet<Farm & { lines: Line[] }>([id], `/admin/farms/${id}`, undefined, { refetchInterval: 20_000 });
+  const [lineForm, setLineForm] = useState<Line | "new" | null>(null);
+  const [irr, setIrr] = useState<Line | null>(null);
+  const [del, setDel] = useState<Line | null>(null);
   const toast = useContext(Toasts);
-  const mode = useAct((a: { z: string; m: string }) => api.patch(`/admin/zones/${a.z}/mode`, { mode: a.m }), { ok: "تم تغيير الوضع", invalidate: ["/admin/farms"] });
-  const stop = useAct((z: string) => api.post(`/admin/zones/${z}/stop`), { ok: "تم إرسال أمر الإيقاف", invalidate: ["/admin/farms"] });
-  const rm = useAct((z: string) => api.del(`/admin/zones/${z}`), { ok: "تم حذف المنطقة", invalidate: ["/admin/farms", "/admin/zones"], onDone: () => setDel(null) });
+  const mode = useAct((a: { z: string; m: string }) => api.patch(`/admin/lines/${a.z}/mode`, { mode: a.m }), { ok: "تم تغيير الوضع", invalidate: ["/admin/farms"] });
+  const stop = useAct((z: string) => api.post(`/admin/lines/${z}/stop`), { ok: "تم إرسال أمر الإيقاف", invalidate: ["/admin/farms"] });
+  const rm = useAct((z: string) => api.del(`/admin/lines/${z}`), { ok: "تم حذف خط الري", invalidate: ["/admin/farms", "/admin/lines"], onDone: () => setDel(null) });
   if (r.isLoading) return <Spinner />;
   if (r.isError || !r.data) return <ErrorState text="تعذّر تحميل المزرعة." onRetry={() => r.refetch()} />;
   const farm = r.data;
@@ -128,11 +128,11 @@ export function FarmDetail() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><Link to="/farms" className="text-sm text-brand-600">← المزارع</Link><h1 className="page-title" data-eyebrow="الزراعة">{farm.name}</h1>
           <p className="text-sm text-slate-500">المالك: {farm.owner_name} · {farm.location_text ?? "—"} · <Num>{fmtNum(farm.area_m2)}</Num> م²</p></div>
-        <Button onClick={() => setZoneForm("new")}>+ إضافة منطقة</Button>
+        <Button onClick={() => setLineForm("new")}>+ إضافة خط ري</Button>
       </div>
-      {farm.zones.length === 0 && <Card><p className="py-6 text-center text-sm text-slate-500">لا توجد مناطق في هذه المزرعة بعد.</p></Card>}
+      {farm.lines.length === 0 && <Card><p className="py-6 text-center text-sm text-slate-500">لا توجد خطوط ري في هذه المزرعة بعد.</p></Card>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {farm.zones.map((z) => {
+        {farm.lines.map((z) => {
           const m = z.latest?.soil_moisture_pct;
           return (
             <Card key={z.id} title={<span>{z.name} <span className="text-xs font-normal text-slate-500">· {z.crop?.name_ar ?? "—"}</span></span>} actions={z.irrigation ? <Badge tone="blue">جاري الري</Badge> : <Badge tone={z.mode === "auto" ? "green" : z.mode === "off" ? "red" : "amber"}>{MODE_AR[z.mode]}</Badge>}>
@@ -149,14 +149,14 @@ export function FarmDetail() {
               <div className="mt-3 flex flex-wrap gap-2">
                 <Select aria-label="الوضع" className="!w-auto !py-1.5" value={z.mode} onChange={(e) => mode.mutate({ z: z.id, m: e.target.value })}>{Object.entries(MODE_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
                 {z.irrigation ? <Button variant="danger" onClick={() => stop.mutate(z.id)}>إيقاف الري</Button> : <Button variant="outline" disabled={z.mode === "off"} onClick={() => setIrr(z)}>ري يدوي</Button>}
-                <Button variant="ghost" onClick={() => setZoneForm(z)}>تعديل</Button><Button variant="ghost" onClick={() => setDel(z)}>حذف</Button>
+                <Button variant="ghost" onClick={() => setLineForm(z)}>تعديل</Button><Button variant="ghost" onClick={() => setDel(z)}>حذف</Button>
               </div>
             </Card>);
         })}
       </div>
-      {zoneForm && <ZoneForm farmId={farm.id} zone={zoneForm === "new" ? undefined : zoneForm} onClose={() => setZoneForm(null)} />}
-      {irr && <IrrigateDialog zone={irr} onClose={() => setIrr(null)} />}
-      {del && <Confirm danger title="حذف المنطقة" text={`سيتم حذف المنطقة «${del.name}» وإيقاف استقبال بياناتها. هل أنت متأكد؟`} confirmLabel="حذف" busy={rm.isPending} onConfirm={() => rm.mutate(del.id)} onClose={() => setDel(null)} />}
+      {lineForm && <LineForm farmId={farm.id} line={lineForm === "new" ? undefined : lineForm} onClose={() => setLineForm(null)} />}
+      {irr && <IrrigateDialog line={irr} onClose={() => setIrr(null)} />}
+      {del && <Confirm danger title="حذف خط الري" text={`سيتم حذف خط الري «${del.name}» وإيقاف استقبال بياناتها. هل أنت متأكد؟`} confirmLabel="حذف" busy={rm.isPending} onConfirm={() => rm.mutate(del.id)} onClose={() => setDel(null)} />}
     </div>
   );
 }

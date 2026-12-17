@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -293,19 +290,19 @@ abstract class AppLocalizations {
   /// No description provided for @errMaxRuntime.
   ///
   /// In ar, this message translates to:
-  /// **'المدة تتجاوز الحد الأقصى المسموح لهذه المنطقة.'**
+  /// **'المدة تتجاوز الحد الأقصى المسموح لهذا الخط.'**
   String get errMaxRuntime;
 
   /// No description provided for @errFlowUnknown.
   ///
   /// In ar, this message translates to:
-  /// **'معدل التدفق غير محدد لهذه المنطقة. أضف عدد النقاطات وتصريفها.'**
+  /// **'معدل التدفق غير محدد لهذا الخط. أضف عدد النقاطات وتصريفها.'**
   String get errFlowUnknown;
 
   /// No description provided for @errAlreadyIrrigating.
   ///
   /// In ar, this message translates to:
-  /// **'الري جارٍ بالفعل في هذه المنطقة.'**
+  /// **'الري جارٍ بالفعل في هذا الخط.'**
   String get errAlreadyIrrigating;
 
   /// No description provided for @errTooSoon.
@@ -323,7 +320,7 @@ abstract class AppLocalizations {
   /// No description provided for @errZoneOff.
   ///
   /// In ar, this message translates to:
-  /// **'المنطقة متوقفة. غيّر الوضع أولاً.'**
+  /// **'خط الري متوقف. غيّر الوضع أولاً.'**
   String get errZoneOff;
 
   /// No description provided for @errNotIrrigating.
@@ -719,37 +716,37 @@ abstract class AppLocalizations {
   /// No description provided for @zones.
   ///
   /// In ar, this message translates to:
-  /// **'المناطق'**
+  /// **'خطوط الري'**
   String get zones;
 
   /// No description provided for @zone.
   ///
   /// In ar, this message translates to:
-  /// **'منطقة'**
+  /// **'خط ري'**
   String get zone;
 
   /// No description provided for @zoneDetails.
   ///
   /// In ar, this message translates to:
-  /// **'تفاصيل المنطقة'**
+  /// **'تفاصيل خط الري'**
   String get zoneDetails;
 
   /// No description provided for @addZone.
   ///
   /// In ar, this message translates to:
-  /// **'إضافة منطقة'**
+  /// **'إضافة خط ري'**
   String get addZone;
 
   /// No description provided for @editZone.
   ///
   /// In ar, this message translates to:
-  /// **'تعديل المنطقة'**
+  /// **'تعديل خط الري'**
   String get editZone;
 
   /// No description provided for @noZones.
   ///
   /// In ar, this message translates to:
-  /// **'لا توجد مناطق بعد. أضف أول منطقة لمزرعتك.'**
+  /// **'لا توجد خطوط ري بعد. أضف أول خط ري لمزرعتك.'**
   String get noZones;
 
   /// No description provided for @addFarm.
@@ -815,7 +812,7 @@ abstract class AppLocalizations {
   /// No description provided for @zoneName.
   ///
   /// In ar, this message translates to:
-  /// **'اسم المنطقة'**
+  /// **'اسم خط الري'**
   String get zoneName;
 
   /// No description provided for @crop.
@@ -923,19 +920,19 @@ abstract class AppLocalizations {
   /// No description provided for @deleteFarmText.
   ///
   /// In ar, this message translates to:
-  /// **'ستُحذف المزرعة ومناطقها من حسابك.'**
+  /// **'ستُحذف المزرعة وخطوط ريها من حسابك.'**
   String get deleteFarmText;
 
   /// No description provided for @deleteZoneTitle.
   ///
   /// In ar, this message translates to:
-  /// **'حذف المنطقة؟'**
+  /// **'حذف خط الري؟'**
   String get deleteZoneTitle;
 
   /// No description provided for @deleteZoneText.
   ///
   /// In ar, this message translates to:
-  /// **'ستُحذف المنطقة من مزرعتك.'**
+  /// **'ستُحذف خط الري من مزرعتك.'**
   String get deleteZoneText;
 
   /// No description provided for @modeAuto.
@@ -977,7 +974,7 @@ abstract class AppLocalizations {
   /// No description provided for @modeOffHelp.
   ///
   /// In ar, this message translates to:
-  /// **'المنطقة متوقفة بالكامل.'**
+  /// **'خط الري متوقف بالكامل.'**
   String get modeOffHelp;
 
   /// No description provided for @liveReadings.
@@ -1157,7 +1154,7 @@ abstract class AppLocalizations {
   /// No description provided for @byZone.
   ///
   /// In ar, this message translates to:
-  /// **'حسب المنطقة'**
+  /// **'حسب خط الري'**
   String get byZone;
 
   /// No description provided for @irrigationEvents.
@@ -1505,7 +1502,7 @@ abstract class AppLocalizations {
   /// No description provided for @modeHelpShort.
   ///
   /// In ar, this message translates to:
-  /// **'كيف يعمل الري في هذه المنطقة؟'**
+  /// **'كيف يعمل الري في هذا الخط؟'**
   String get modeHelpShort;
 
   /// No description provided for @helpContactHint.
@@ -1547,7 +1544,7 @@ abstract class AppLocalizations {
   /// No description provided for @flowDetails.
   ///
   /// In ar, this message translates to:
-  /// **'تفاصيل المنطقة'**
+  /// **'تفاصيل خط الري'**
   String get flowDetails;
 
   /// No description provided for @flowRunning.
@@ -1667,7 +1664,7 @@ abstract class AppLocalizations {
   /// No description provided for @sharedPumpNote.
   ///
   /// In ar, this message translates to:
-  /// **'المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل منطقة ماء أقل من المعتاد.'**
+  /// **'المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل خط ماء أقل من المعتاد.'**
   String get sharedPumpNote;
 
   /// No description provided for @multiSent.

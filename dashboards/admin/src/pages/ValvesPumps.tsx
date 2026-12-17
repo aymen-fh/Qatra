@@ -14,7 +14,7 @@ export default function ValvesPumps() {
       <h1 className="page-title" data-eyebrow="البنية التحتية">الصمامات والمضخات</h1>
       <Card title="الصمامات">
         {v.isLoading ? <Spinner /> : v.isError ? <ErrorState text="تعذّر تحميل الصمامات." onRetry={() => v.refetch()} /> : <Table rows={v.data!.items} rowKey={(x) => x.id} empty="لا توجد صمامات" cols={[
-          { header: "المنطقة", cell: (x) => <b>{x.zone_name}</b> }, { header: "المشغّل", cell: (x) => (x.driver === "gateway_gpio" ? "GPIO البوابة" : "ESP32") },
+          { header: "خط الري", cell: (x) => <b>{x.line_name}</b> }, { header: "المشغّل", cell: (x) => (x.driver === "gateway_gpio" ? "GPIO البوابة" : "ESP32") },
           { header: "قناة الريلاي", cell: (x) => <Num>{x.relay_channel ?? "—"}</Num> }, { header: "النوع", cell: (x) => (x.normally_closed ? "مغلق عادةً" : "مفتوح عادةً") },
           { header: "الحالة", cell: (x) => <Badge tone={x.state === "open" ? "blue" : x.state === "fault" ? "red" : "gray"}>{x.state === "open" ? "مفتوح" : x.state === "closed" ? "مغلق" : "عطل"}</Badge> },
           { header: "آخر تغيير", cell: (x) => ago(x.last_changed_at) }, { header: "", cell: (x) => <Button variant="outline" onClick={() => { setMin("1"); setTest(x); }}>اختبار</Button> }]} />}
@@ -27,7 +27,7 @@ export default function ValvesPumps() {
         <p className="mt-3 text-xs text-slate-500">المضخة تعمل فقط عبر البوابة بعد فتح صمام، ولا يمكن تشغيلها مباشرة من هنا.</p>
       </Card>
       {test && (
-        <Confirm title={`اختبار صمام: ${test.zone_name}`} confirmLabel="تشغيل الاختبار" busy={run.isPending || bad} onConfirm={() => run.mutate()} onClose={() => setTest(null)}
+        <Confirm title={`اختبار صمام: ${test.line_name}`} confirmLabel="تشغيل الاختبار" busy={run.isPending || bad} onConfirm={() => run.mutate()} onClose={() => setTest(null)}
           text={<span className="block space-y-3"><span className="block">سيفتح الصمام لفترة قصيرة (حتى 5 دقائق) عبر طابور الأوامر نفسه وبكل قيود السلامة. تأكد أن لا أحد قرب الشبكة.</span>
             <Field label="المدة (دقيقة، 5 كحد أقصى)" error={bad ? "من 0 إلى 5 دقائق" : null}><Input dir="ltr" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} /></Field></span>} />)}
     </div>

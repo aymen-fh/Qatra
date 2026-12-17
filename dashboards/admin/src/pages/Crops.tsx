@@ -64,7 +64,7 @@ export default function Crops() {
       <h1 className="page-title" data-eyebrow="الزراعة">كتالوج المحاصيل (FAO-24 / FAO-56)</h1>
       <Card title={<>المحاصيل المفعّلة <Badge tone="green">{active.length}</Badge></>}>{mk(active, "لا توجد محاصيل مفعّلة")}</Card>
       <Card title={<>محاصيل مرجعية غير مفعّلة <Badge>{inactive.length}</Badge></>}>
-        <p className="mb-2 text-xs text-slate-500">مفعّل حالياً ما لديه أجهزة فعلية فقط. المحصول غير المفعّل لا يظهر للمزارع ولا يُرسل للبوابة ولا يمكن استخدامه لمنطقة.</p>
+        <p className="mb-2 text-xs text-slate-500">مفعّل حالياً ما لديه أجهزة فعلية فقط. المحصول غير المفعّل لا يظهر للمزارع ولا يُرسل للبوابة ولا يمكن استخدامه لخط ري.</p>
         {mk(inactive, "—")}
       </Card>
       {edit && <CropForm crop={edit} onClose={() => setEdit(null)} />}

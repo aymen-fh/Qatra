@@ -15,7 +15,7 @@ export default function IrrigationLog() {
         <Select aria-label="المصدر" className="!w-auto !py-1.5" value={trigger} onChange={(e) => { setTrigger(e.target.value); setOffset(0); }}><option value="">كل المصادر</option>{Object.entries(TRIGGER_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></>}>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر تحميل السجل." onRetry={() => r.refetch()} /> : (<>
           <Table rows={r.data!.items} rowKey={(e) => e.id} empty="لا توجد عمليات ري" cols={[
-            { header: "المنطقة", cell: (e) => <b>{e.zone_name}</b> }, { header: "المصدر", cell: (e) => TRIGGER_AR[e.trigger] },
+            { header: "خط الري", cell: (e) => <b>{e.line_name}</b> }, { header: "المصدر", cell: (e) => TRIGGER_AR[e.trigger] },
             { header: "الحالة", cell: (e) => <Badge tone={e.status === "completed" ? "green" : e.status === "failed" ? "red" : e.status === "aborted" ? "amber" : "blue"}>{STATUS_AR[e.status]}</Badge> },
             { header: "البدء", cell: (e) => fmtDateTime(e.started_at ?? e.planned_start) }, { header: "المدة (د)", cell: (e) => <Num>{e.duration_s != null ? fmtNum(e.duration_s / 60, 1) : "—"}</Num> },
             { header: "الحجم (ل)", cell: (e) => <Num>{fmtNum(e.actual_volume_l ?? e.planned_volume_l, 1)}</Num> },

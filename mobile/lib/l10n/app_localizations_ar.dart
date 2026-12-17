@@ -108,14 +108,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get errConfirmation => 'يلزم تأكيد الأمر.';
 
   @override
-  String get errMaxRuntime => 'المدة تتجاوز الحد الأقصى المسموح لهذه المنطقة.';
+  String get errMaxRuntime => 'المدة تتجاوز الحد الأقصى المسموح لهذا الخط.';
 
   @override
   String get errFlowUnknown =>
-      'معدل التدفق غير محدد لهذه المنطقة. أضف عدد النقاطات وتصريفها.';
+      'معدل التدفق غير محدد لهذا الخط. أضف عدد النقاطات وتصريفها.';
 
   @override
-  String get errAlreadyIrrigating => 'الري جارٍ بالفعل في هذه المنطقة.';
+  String get errAlreadyIrrigating => 'الري جارٍ بالفعل في هذا الخط.';
 
   @override
   String get errTooSoon =>
@@ -125,7 +125,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get errTooMany => 'تجاوزت عدد الأوامر المسموح في الساعة.';
 
   @override
-  String get errZoneOff => 'المنطقة متوقفة. غيّر الوضع أولاً.';
+  String get errZoneOff => 'خط الري متوقف. غيّر الوضع أولاً.';
 
   @override
   String get errNotIrrigating => 'لا يوجد ري جارٍ لإيقافه.';
@@ -345,22 +345,22 @@ class AppLocalizationsAr extends AppLocalizations {
   String get manualControl => 'التحكم اليدوي مفعّل لحسابك';
 
   @override
-  String get zones => 'المناطق';
+  String get zones => 'خطوط الري';
 
   @override
-  String get zone => 'منطقة';
+  String get zone => 'خط ري';
 
   @override
-  String get zoneDetails => 'تفاصيل المنطقة';
+  String get zoneDetails => 'تفاصيل خط الري';
 
   @override
-  String get addZone => 'إضافة منطقة';
+  String get addZone => 'إضافة خط ري';
 
   @override
-  String get editZone => 'تعديل المنطقة';
+  String get editZone => 'تعديل خط الري';
 
   @override
-  String get noZones => 'لا توجد مناطق بعد. أضف أول منطقة لمزرعتك.';
+  String get noZones => 'لا توجد خطوط ري بعد. أضف أول خط ري لمزرعتك.';
 
   @override
   String get addFarm => 'إضافة مزرعة';
@@ -393,7 +393,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get defaultSoil => 'نوع التربة الافتراضي';
 
   @override
-  String get zoneName => 'اسم المنطقة';
+  String get zoneName => 'اسم خط الري';
 
   @override
   String get crop => 'المحصول';
@@ -447,13 +447,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get deleteFarmTitle => 'حذف المزرعة؟';
 
   @override
-  String get deleteFarmText => 'ستُحذف المزرعة ومناطقها من حسابك.';
+  String get deleteFarmText => 'ستُحذف المزرعة وخطوط ريها من حسابك.';
 
   @override
-  String get deleteZoneTitle => 'حذف المنطقة؟';
+  String get deleteZoneTitle => 'حذف خط الري؟';
 
   @override
-  String get deleteZoneText => 'ستُحذف المنطقة من مزرعتك.';
+  String get deleteZoneText => 'ستُحذف خط الري من مزرعتك.';
 
   @override
   String get modeAuto => 'تلقائي';
@@ -474,7 +474,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modeManualHelp => 'لن يروي النظام تلقائياً، أنت تتحكم.';
 
   @override
-  String get modeOffHelp => 'المنطقة متوقفة بالكامل.';
+  String get modeOffHelp => 'خط الري متوقف بالكامل.';
 
   @override
   String get liveReadings => 'القراءات الحية';
@@ -570,7 +570,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get savedHint => 'مقارنة بجدول ري ثابت يومي يعوّض استهلاك المحصول.';
 
   @override
-  String get byZone => 'حسب المنطقة';
+  String get byZone => 'حسب خط الري';
 
   @override
   String get irrigationEvents => 'عمليات الري';
@@ -748,7 +748,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get irrigationOnlyHere => 'كل التحكم بالري في هذه الصفحة فقط';
 
   @override
-  String get modeHelpShort => 'كيف يعمل الري في هذه المنطقة؟';
+  String get modeHelpShort => 'كيف يعمل الري في هذا الخط؟';
 
   @override
   String get helpContactHint =>
@@ -773,7 +773,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get flowNoCrop => 'بدون محصول';
 
   @override
-  String get flowDetails => 'تفاصيل المنطقة';
+  String get flowDetails => 'تفاصيل خط الري';
 
   @override
   String get flowRunning => 'جاري الري الآن';
@@ -836,7 +836,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get sharedPumpNote =>
-      'المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل منطقة ماء أقل من المعتاد.';
+      'المضخة واحدة، فيتوزع تدفقها بين الصمامات المفتوحة، وقد تأخذ كل خط ماء أقل من المعتاد.';
 
   @override
   String multiSent(int n) {

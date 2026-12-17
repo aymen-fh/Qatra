@@ -35,9 +35,9 @@ export default function Reports() {
           {crops.length ? <div className="h-60" dir="ltr"><ResponsiveContainer><BarChart data={crops}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="crop" fontSize={11} /><YAxis fontSize={11} /><Tooltip /><Legend />
             <Bar dataKey="used_l" name="مستهلك" fill="#16845b" radius={[4, 4, 0, 0]} /><Bar dataKey="baseline_l" name="خط الأساس" fill="#94a3b8" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div> : <p className="py-6 text-center text-sm text-slate-500">لا توجد بيانات.</p>}
         </Card>
-        <Card title="حسب المنطقة">
-          <Table rows={r.data.items} rowKey={(i) => i.zone_id} empty="لا توجد مناطق" cols={[
-            { header: "المزرعة", cell: (i) => i.farm }, { header: "المنطقة", cell: (i) => <b>{i.zone}</b> }, { header: "المحصول", cell: (i) => i.crop ?? "—" }, { header: "العمليات", cell: (i) => <Num>{i.events}</Num> },
+        <Card title="حسب خط الري">
+          <Table rows={r.data.items} rowKey={(i) => i.line_id} empty="لا توجد خطوط ري" cols={[
+            { header: "المزرعة", cell: (i) => i.farm }, { header: "خط الري", cell: (i) => <b>{i.line}</b> }, { header: "المحصول", cell: (i) => i.crop ?? "—" }, { header: "العمليات", cell: (i) => <Num>{i.events}</Num> },
             { header: "المستهلك (ل)", cell: (i) => <Num>{fmtNum(i.used_l, 1)}</Num> }, { header: "خط الأساس (ل)", cell: (i) => <Num>{fmtNum(i.baseline_l, 1)}</Num> }, { header: "الموفَّر (ل)", cell: (i) => <Num>{fmtNum(i.saved_l, 1)}</Num> }]} />
           <p className="mt-3 text-xs text-slate-500">خط الأساس = جدول ثابت يعوّض الاحتياج المائي اليومي للمحصول (ETc ÷ الكفاءة × المساحة). يظهر «—» عندما لا توجد توقعات كافية، ولا نخمّن رقماً.</p>
         </Card></>)}

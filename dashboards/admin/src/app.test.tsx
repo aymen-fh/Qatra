@@ -57,7 +57,7 @@ describe("api client", () => {
     expect(calls.some((c) => c.url.endsWith("/auth/logout"))).toBe(true);
   });
   it("maps backend codes to Arabic and never leaks raw details", () => {
-    expect(errorMessage(new ApiError(409, "already_irrigating"))).toBe("الري جارٍ بالفعل في هذه المنطقة.");
+    expect(errorMessage(new ApiError(409, "already_irrigating"))).toBe("الري جارٍ بالفعل في هذا الخط.");
     expect(errorMessage(new ApiError(500, "boom"))).toBe("خطأ في الخادم.");
   });
 });
@@ -89,7 +89,7 @@ describe("valve test", () => {
   it("asks for confirmation and sends confirm=true, capped at 5 minutes", async () => {
     api.user = { id: "1", full_name: "a", email: "a@b.c", role: "admin", mfa_enabled: false };
     mockFetch({
-      "GET /admin/valves": () => json({ items: [{ id: "v1", zone_name: "طماطم 1", driver: "gateway_gpio", relay_channel: 1, normally_closed: true, state: "closed" }] }),
+      "GET /admin/valves": () => json({ items: [{ id: "v1", line_name: "طماطم 1", driver: "gateway_gpio", relay_channel: 1, normally_closed: true, state: "closed" }] }),
       "GET /admin/pumps": () => json({ items: [] }),
       "POST /admin/valves/v1/test": () => json({ status: "queued" }, 202),
     });

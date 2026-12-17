@@ -20,7 +20,7 @@ import Settings from "./pages/Settings";
 
 // Grouped like the Figma design. Security has its own dashboard (separate app, super_admin only), so there is no security group here.
 const NAV: { group: string; items: [string, string, string][] }[] = [
-  { group: "الزراعة", items: [["/", "لوحة التحكم", "grid"], ["/farms", "المزارع والمناطق", "leaf"], ["/readings", "قراءات الحساسات", "pulse"], ["/irrigation", "سجل الري", "drop"],
+  { group: "الزراعة", items: [["/", "لوحة التحكم", "grid"], ["/farms", "المزارع وخطوط الري", "leaf"], ["/readings", "قراءات الحساسات", "pulse"], ["/irrigation", "سجل الري", "drop"],
     ["/reports", "استهلاك المياه", "waves"], ["/ai", "نموذج الري الذكي", "spark"], ["/crops", "كتالوج المحاصيل", "leaf"]] },
   { group: "البنية التحتية", items: [["/devices", "الأجهزة والبوابات", "cpu"], ["/valves", "الصمامات والمضخات", "valve"], ["/schedules", "الجداول", "clock"]] },
   { group: "الإدارة", items: [["/farmers", "المزارعون", "users"], ["/alerts", "التنبيهات", "alert"], ["/broadcast", "إشعارات عامة", "megaphone"], ["/settings", "الإعدادات", "settings"]] },

@@ -2,7 +2,7 @@ import { Badge, Button, Card, ErrorState, Field, Input, Modal, Pager, Select, Sp
 import { useState } from "react";
 import { List, TRUST_AR, api, useAct, useGet } from "../lib";
 
-type Device = { id: string; farm_id: string; zone_id?: string; type: string; hardware_model?: string; mac: string; firmware_version?: string; mqtt_client_id: string; trust_status: string; last_seen_at?: string; rssi?: number };
+type Device = { id: string; farm_id: string; line_id?: string; type: string; hardware_model?: string; mac: string; firmware_version?: string; mqtt_client_id: string; trust_status: string; last_seen_at?: string; rssi?: number };
 const TONE: Record<string, "green" | "amber" | "red" | "gray"> = { approved: "green", pending: "amber", quarantined: "red", revoked: "red" };
 
 function RegisterForm({ onClose }: { onClose: () => void }) {

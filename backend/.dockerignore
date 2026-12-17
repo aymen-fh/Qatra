@@ -1,0 +1,7 @@
+node_modules
+dist
+evidence
+secrets
+.env
+.env.*
+test

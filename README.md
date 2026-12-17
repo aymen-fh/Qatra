@@ -1,47 +1,49 @@
 # قطرة (Qatra): Secure Smart Irrigation Platform
 
-Monorepo. Spec: `docs/spec/Qatra_Master_Prompt.md`. Rules for the AI agent: `CLAUDE.md`. Decisions: `docs/ASSUMPTIONS.md`.
+Monorepo. Spec: `docs/spec/Qatra_Master_Prompt.md`. Rules for the AI agent: `CLAUDE.md`. Decisions: `docs/ASSUMPTIONS.md`. v4 plan: `docs/CHANGES_v4_NODE_MONGO_PLAN.md`.
 
-## Status
-- **Phase 1 Foundation: done** (backend, DB schema, auth, RBAC, audit).
-- **Phase 2 IoT + Edge: done in simulation** (`edge/`: ingest, valve/pump interlocks, irrigation executor, hardware simulator, local API; `infra/mosquitto`, `scripts/pki`, `firmware/`). Broker config and firmware are written but not run/compiled yet, see `docs/ASSUMPTIONS.md` #16.
-- **Phase 3 Agronomy + AI: done in simulation** (FAO engine, simulator dataset, LR/RF training in `ml/irrigation/`, edge inference with FAO fallback, decision engine, irrigation events, edge↔cloud sync with hash-verified model delivery). Trained on simulated data only: see `docs/ml/irrigation.md`.
-- **Phase 4 Farmer app (Flutter): done** (`mobile/`: login, home, farm/zone detail with live chart, manual irrigate/stop, auto/manual, water usage, notifications, settings, ar/en). Backend gained the farmer API, WebSocket hub and cloud→edge command queue. FCM is a stub; not yet run on a phone: see `docs/mobile.md`.
-- **Phase 8 Security dashboard: done** (`dashboards/security`, port 5174; see `docs/dashboards.md`).
-- **Phase 7 Forensics: done** (encrypted evidence vault, hash-chained custody, versioned PDF reports; see `docs/security/forensics.md`).
-- **Phase 6 Security core: done** (request logging, rule engine, HTTP + flow IDS, cases/playbooks, `/security/*` API; IDS trained on synthetic data, see `docs/security/ids.md`).
-- **Phase 5 Admin dashboard: done** (`dashboards/admin`, `/admin/*` API). Only tomato and potato are active crops. See `docs/dashboards.md`. Not built from the Figma export (unavailable), see `docs/ASSUMPTIONS.md` #40.
-- **Phase 9 Benchmarks + attack sim + hardening + docs: done as far as possible without hardware** (`ml/benchmarks`, `security/attack-sim`, `docs/benchmarks.md`, `docs/security/hardening.md`). No Banana Pi benchmark yet; Postgres/Docker/nginx files untested.
-- `mobile/_prototype/` is the old React UI kept as a design reference.
+**v4 stack:** Node.js 22 (Fastify) + MongoDB · React dashboards (admin :5173, security :5174) · Flutter app · ESP32 over MQTT/TLS · Python only for offline ML training (`ml/`).
+One ESP32 field controller per farm drives 2 irrigation lines (valves on relay CH1/CH2), one pump and reads soil moisture, DHT11 and a flow sensor. Everything runs locally (Banana Pi); the internet is optional (weather only).
 
-## Run the backend (local, SQLite)
+## Layout
+| Path | What |
+|---|---|
+| `backend/` | API, WebSocket, MQTT worker + executor, AI engine, IDS, forensics (`backend/README.md`) |
+| `dashboards/{admin,security}` | React 18 + TS + Tailwind RTL, shared `packages/` |
+| `mobile/` | Flutter farmer app (Riverpod, dio, go_router) |
+| `ml/` | training scripts, exported JSON models, benchmarks (Python, offline) |
+| `firmware/` | PlatformIO sketches (field controller not written yet) |
+| `infra/` | docker-compose (MongoDB + Mosquitto + API), mongo roles, nginx, mosquitto |
+| `legacy/` | frozen v3 Python backend and Postgres/Docker files (reference only) |
+
+## Run it (laptop, no hardware)
 ```bash
-make venv && make secrets   # secrets/ and backend/.env are generated locally and git-ignored
-make seed                   # creates tables + FAO crops + demo farm and one user per role
-make run                    # http://localhost:8000/docs
-make test
+make install              # npm deps (backend + dashboards)
+make mongo                # MongoDB on :27017 in .data/mongo (separate terminal), or point MONGO_URL at yours
+make demo                 # (API stopped) creates secrets + backend/.env, seeds users/crops/farm, loads 3 days of demo data + AI predictions
+make register-models      # optional: hash-register the 3 ML models (demo already does it if ml/ files exist)
+make run                  # API on :8000 with a simulated ESP32 (SIMULATE_HARDWARE=true)
+make dev-admin            # http://localhost:5173
+make dev-security         # http://localhost:5174
+make test                 # 107 API tests + dashboard tests
 ```
-Seed users: farmer@example.com, admin@example.com, security@example.com (passwords in `backend/.env`). The super admin must set up TOTP at first login.
-PostgreSQL: `make up-cloud` (needs Docker, not tested yet) then `alembic upgrade head`.
+Seed users: farmer@example.com, admin@example.com, security@example.com. Passwords are random and live only in `backend/.env` (git-ignored). The super admin must enrol TOTP at first login.
+The "skip login" buttons in the dashboards need `.env.development.local` and are temporary (ASSUMPTIONS #68).
 
-## Farmer app (Flutter)
+## Farmer app
 ```bash
-make demo-data        # DEV ONLY: 48 h of readings/predictions/events for the seed farm
-make run              # backend on :8000
 make mobile-get && make mobile-test
-make mobile-web       # web build for a quick look
-cd mobile && flutter run --dart-define=API_BASE=http://10.0.2.2:8000/api/v1   # Android emulator
+cd mobile && flutter run -d "iPhone 16 Pro" --dart-define=API_BASE=http://localhost:8000     # iOS simulator (needs CocoaPods)
+cd mobile && flutter run --dart-define=API_BASE=http://10.0.2.2:8000                         # Android emulator
 ```
 Details: `docs/mobile.md`.
 
-## Admin dashboard
-```bash
-make admin-install && make admin-dev     # http://localhost:5173, needs `make run` for the API
-make admin-test
-```
+## Real hardware / server
+`make secrets && make pki && make acl FARM=<id>` then `make up` (Docker: MongoDB with a restricted app role, Mosquitto TLS, API). Not run yet: Docker is not installed on the dev machine. Details: `docs/security/hardening.md`, `infra/`.
 
-## Run the whole farm on a laptop (no hardware)
-```bash
-make edge-venv && make edge-test
-EDGE_API_TOKEN=$(openssl rand -hex 16) make edge-sim      # API on http://127.0.0.1:8100/health
-```
+## ML
+Runtime inference is Node (`backend/src/ml/`). Training is Python: `make ml-venv train-irrigation train-ids export-models register-models`, then `make test` (parity tests vs Python). Trained on simulated data only: `docs/ml/irrigation.md`, `docs/security/ids.md`.
+
+## Status
+Steps 1-9 of the v4 rewrite are done (see `docs/CHANGES_v4_NODE_MONGO_PLAN.md`). Not done / mock: field-controller firmware (not written or flashed), Docker stack (untested), FCM push is a stub, ML models trained on simulated data, no Banana Pi benchmark yet, no real pentest.
+`mobile/_prototype/` is the old React UI kept as a design reference.

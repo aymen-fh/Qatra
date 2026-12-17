@@ -56,7 +56,7 @@ class ApiException implements Exception {
         return t.errTooSoon;
       case 'too_many_commands':
         return t.errTooMany;
-      case 'zone_off':
+      case 'line_off':
         return t.errZoneOff;
       case 'not_irrigating':
         return t.errNotIrrigating;

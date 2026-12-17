@@ -1,74 +1,64 @@
-PY=backend/.venv/bin/python
-.PHONY: demo secrets venv seed test run up-cloud
-venv:
-	cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-secrets:
-	$(PY) scripts/gen_dev_secrets.py
-seed:
-	cd backend && .venv/bin/python -m app.seed --create-tables
-demo:  ## DEMO data for a presentation (replaces the demo farmer's readings/history/notifications); keeps readings fresh
-	cd backend && .venv/bin/python -m app.demo_data --yes --live
-test:
-	cd backend && .venv/bin/python -m pytest -q
-run:
-	cd backend && .venv/bin/uvicorn app.main:app_factory --factory --reload --port 8000
-up-cloud:
-	docker compose -f infra/docker-compose.cloud.yml up -d --build
+# Qatra v4: Node.js API + MongoDB + React dashboards + Flutter app. Python (ml/) is for model TRAINING only.
+.PHONY: install secrets mongo seed demo run dev-admin dev-security test typecheck up down
 
-.PHONY: edge-venv edge-test edge-sim pki acl firmware-ca
-edge-venv:
-	cd edge && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-edge-test:
-	cd edge && .venv/bin/python -m pytest -q
-edge-sim:
-	cd edge && SIMULATE_HARDWARE=true EDGE_API_TOKEN=$${EDGE_API_TOKEN:?set EDGE_API_TOKEN} .venv/bin/python -m qatra_edge
+install:                ## npm deps for the API and the dashboards
+	cd backend && npm install
+	cd dashboards && npm install
+secrets:                ## JWT + forensics keys in backend/secrets and backend/.env (never overwrites)
+	cd backend && npm run secrets
+mongo:                  ## local MongoDB for development (data in .data/mongo, git-ignored)
+	mkdir -p .data/mongo && mongod --dbpath .data/mongo --bind_ip 127.0.0.1
+seed:                   ## crops, soil types, 3 demo users, demo farm with 2 irrigation lines
+	cd backend && npm run seed
+demo: secrets seed      ## DEMO data (3 days of readings, irrigation history, AI predictions, alerts). Needs `make mongo` running
+	cd backend && npm run demo -- --yes
+run:                    ## API on :8000 (REST + /ws + MQTT worker; SIMULATE_HARDWARE=true in backend/.env gives a fake ESP32)
+	cd backend && npm run dev
+dev-admin:
+	cd dashboards && API_URL=http://127.0.0.1:8000 npm run admin:dev
+dev-security:
+	cd dashboards && API_URL=http://127.0.0.1:8000 npm run security:dev
+test:
+	cd backend && npm test
+	cd dashboards && npm run admin:test && npm run security:test
+typecheck:
+	cd backend && npm run typecheck
+up:                     ## server stack in Docker (MongoDB + Mosquitto + API). Not run yet: Docker is not installed on the dev machine
+	docker compose -f infra/docker-compose.yml up -d --build
+down:
+	docker compose -f infra/docker-compose.yml down
+
+.PHONY: pki acl firmware-ca dashboards-build
 pki:
 	scripts/pki/make_ca.sh "$${SAN:-DNS:localhost,IP:127.0.0.1}"
 acl:
 	scripts/mqtt/render_acl.sh $${FARM:?set FARM=<farm_id>}
 firmware-ca:
 	cp secrets/pki/ca.crt firmware/sensor-node/certs/ca.pem && cp secrets/pki/ca.crt firmware/pump-controller/certs/ca.pem
+dashboards-build:
+	cd dashboards && npm run admin:build && npm run security:build
 
-.PHONY: dump-routes train-ids register-ids ml-venv train-irrigation ml-test register-model test-all
+# ---- machine learning (offline, Python). Runtime inference is Node; these produce the JSON models it loads.
+.PHONY: ml-venv train-irrigation train-ids export-models register-models ml-test dump-routes bench-cloud attack-demo
 ml-venv:
 	python3 -m venv ml/.venv && ml/.venv/bin/pip install numpy scikit-learn joblib pytest
 train-irrigation:
 	cd ml/irrigation && ../.venv/bin/python train.py
-ml-test:
-	ml/.venv/bin/python -m pytest -q ml/irrigation/tests ml/ids
-register-model:
-	cd backend && .venv/bin/python -m app.cli_models --file ../ml/irrigation/models/irrigation_rf_v1.joblib --metrics ../ml/irrigation/models/irrigation_rf_v1.json --purpose irrigation --version v1 --activate
-dump-routes:
-	cd backend && .venv/bin/python ../ml/ids/dump_routes.py
 train-ids:
 	cd ml/ids && ../.venv/bin/python train_http.py && ../.venv/bin/python train_flow.py
-register-ids:
-	cd backend && .venv/bin/python -m app.cli_models --file ../ml/ids/models/ids_http_v1.json --metrics ../ml/ids/models/ids_http_v1.json --purpose ids_http --version v1 --algorithm tfidf_logreg --activate
-	cd backend && .venv/bin/python -m app.cli_models --file ../ml/ids/models/ids_flow_v1.json --metrics ../ml/ids/models/ids_flow_v1.json --purpose ids_flow --version v1 --algorithm random_forest --activate
-test-all: test edge-test ml-test
+export-models:          ## joblib -> JSON for Node + parity fixtures (run after every retrain, then `make test`)
+	ml/.venv/bin/python ml/export/export_models.py
+register-models:        ## SHA-256 + register the three models in MongoDB (active)
+	cd backend && npm run models -- register ../ml/irrigation/models/irrigation_rf_v1.model.json irrigation v1 --activate
+	cd backend && npm run models -- register ../ml/ids/models/ids_http_v1.json ids_http v1 --activate
+	cd backend && npm run models -- register ../ml/ids/models/ids_flow_v1.json ids_flow v1 --activate
+ml-test:
+	ml/.venv/bin/python -m pytest -q ml/irrigation/tests ml/ids
 
-.PHONY: demo-data mobile-get mobile-test mobile-web
-demo-data:
-	cd backend && .venv/bin/python tools/demo_data.py
+.PHONY: mobile-get mobile-test mobile-web
 mobile-get:
 	cd mobile && flutter pub get
 mobile-test:
 	cd mobile && flutter analyze && flutter test
 mobile-web:
 	cd mobile && flutter run -d chrome --web-port 5555 --dart-define=API_BASE=http://localhost:8000
-
-.PHONY: admin-install admin-dev admin-test admin-build
-admin-install:
-	cd dashboards && npm install
-admin-dev:
-	cd dashboards && npm run admin:dev
-admin-test:
-	cd dashboards && npm run admin:test
-admin-build:
-	cd dashboards && npm run admin:build
-
-.PHONY: bench-cloud attack-demo
-bench-cloud:
-	ml/.venv/bin/python ml/benchmarks/run_benchmark.py --location cloud --irrigation --out ml/benchmarks/result_cloud.json
-attack-demo:
-	python3 security/attack-sim/attack.py brute-force && python3 security/attack-sim/attack.py injection

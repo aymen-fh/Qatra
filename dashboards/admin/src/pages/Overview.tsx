@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { List, useGet } from "../lib";
 
-type Overview = { farmers: number; farms: number; zones: number; devices: number; devices_online: number; devices_pending: number; crops: number; water_today_l: number;
+type Overview = { farmers: number; farms: number; lines: number; devices: number; devices_online: number; devices_pending: number; crops: number; water_today_l: number;
   irrigation_events_today: number; running_now: number; open_alerts: number; farm_map: { id: string; name: string; lat: number; lng: number }[];
   self_signups_7d?: number; tanks?: Tank[] };
 type Tank = { farm_id: string; farm_name: string; level_pct: number | null; updated_at: string | null; status: "ok" | "low" | "empty" | "stale" | "unknown" };
@@ -44,7 +44,7 @@ function FarmMap({ farms }: { farms: Overview["farm_map"] }) {
   );
 }
 
-type Zone = { id: string; farm_id: string; name: string; valve_state?: string; theta_crit?: number | null; crop?: { name_ar: string } | null;
+type Line = { id: string; farm_id: string; name: string; valve_state?: string; theta_crit?: number | null; crop?: { name_ar: string } | null;
   latest?: { soil_moisture_pct?: number | null; air_temp_c?: number | null; air_humidity_pct?: number | null; updated_at?: string | null } | null;
   decision?: { decision: "immediate" | "within_hours" | "no_need"; theta_now?: number; theta_6h?: number; hours_to_threshold?: number | null; recommended_volume_l?: number | null;
     recommended_duration_min?: number | null; confidence?: number | null } | null; irrigation?: unknown };
@@ -52,20 +52,20 @@ const DECISION: Record<string, [string, "red" | "amber" | "green"]> = { immediat
 const RANK = { immediate: 0, within_hours: 1, no_need: 2 } as const;
 const avg = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
-/** The design's "Real-time sensor overview": averages across zones + soil-moisture curve of the most urgent zone. */
-function SensorOverview({ zones, water }: { zones: Zone[]; water: number }) {
+/** The design's "Real-time sensor overview": averages across lines + soil-moisture curve of the most urgent line. */
+function SensorOverview({ lines, water }: { lines: Line[]; water: number }) {
   const [hours, setHours] = useState(24);
-  const focus = zones[0];
+  const focus = lines[0];
   const { from, to } = useMemo(() => { const t = new Date(); return { to: t.toISOString(), from: new Date(t.getTime() - hours * 3600_000).toISOString() }; }, [hours, focus?.id]);
-  const r = useGet<{ points: { t: string; v: number }[] }>([focus?.id, hours], "/admin/readings", { zone_id: focus?.id, kind: "soil_moisture", interval: hours > 24 ? "1h" : "5m", from, to }, { enabled: !!focus });
-  const soil = avg(zones.map((z) => z.latest?.soil_moisture_pct)), temp = avg(zones.map((z) => z.latest?.air_temp_c)), hum = avg(zones.map((z) => z.latest?.air_humidity_pct));
-  const updated = zones.map((z) => z.latest?.updated_at).filter(Boolean).sort().at(-1);
+  const r = useGet<{ points: { t: string; v: number }[] }>([focus?.id, hours], "/admin/readings", { line_id: focus?.id, kind: "soil_moisture", interval: hours > 24 ? "1h" : "5m", from, to }, { enabled: !!focus });
+  const soil = avg(lines.map((z) => z.latest?.soil_moisture_pct)), temp = avg(lines.map((z) => z.latest?.air_temp_c)), hum = avg(lines.map((z) => z.latest?.air_humidity_pct));
+  const updated = lines.map((z) => z.latest?.updated_at).filter(Boolean).sort().at(-1);
   return (
     <section className="card">
-      <SectionHead title="القراءات المباشرة" subtitle={focus ? <>متوسط كل المناطق · المنحنى: {focus.name}{updated ? <> · {ago(updated)}</> : null}</> : "لا توجد مناطق"}
+      <SectionHead title="القراءات المباشرة" subtitle={focus ? <>متوسط كل خطوط الري · المنحنى: {focus.name}{updated ? <> · {ago(updated)}</> : null}</> : "لا توجد خطوط ري"}
         action={<div className="segmented">{[[24, "24س"], [168, "7أيام"]].map(([h, l]) => <button key={h} className={hours === h ? "active" : ""} onClick={() => setHours(h as number)}>{l}</button>)}</div>} />
       <div className="sensor-summary">
-        <div><span className="sensor-dot green"><Icon name="drop" size={17} /></span><p>رطوبة التربة</p><strong>{soil == null ? "—" : <Num>{Math.round(soil)}%</Num>}</strong><small>متوسط المناطق</small></div>
+        <div><span className="sensor-dot green"><Icon name="drop" size={17} /></span><p>رطوبة التربة</p><strong>{soil == null ? "—" : <Num>{Math.round(soil)}%</Num>}</strong><small>متوسط خطوط الري</small></div>
         <div><span className="sensor-dot amber"><Icon name="pulse" size={17} /></span><p>الحرارة</p><strong>{temp == null ? "—" : <Num>{temp.toFixed(1)}°C</Num>}</strong><small>هواء</small></div>
         <div><span className="sensor-dot blue"><Icon name="waves" size={17} /></span><p>رطوبة الجو</p><strong>{hum == null ? "—" : <Num>{Math.round(hum)}%</Num>}</strong><small>هواء</small></div>
         <div><span className="sensor-dot purple"><Icon name="drop" size={17} /></span><p>مياه اليوم</p><strong><Num>{fmtNum(water)}</Num> ل</strong><small>كل المزارع</small></div>
@@ -83,12 +83,12 @@ function SensorOverview({ zones, water }: { zones: Zone[]; water: number }) {
   );
 }
 
-/** The design's "Edge AI prediction" card, filled with the most urgent zone's latest decision. */
-function AiCard({ zone }: { zone?: Zone }) {
+/** The design's "Edge AI prediction" card, filled with the most urgent line's latest decision. */
+function AiCard({ line }: { line?: Line }) {
   const nav = useNavigate();
-  const d = zone?.decision;
+  const d = line?.decision;
   const conf = Math.round((d?.confidence ?? 0) * 100);
-  const head = !d ? "لا توجد توصية بعد" : d.decision === "immediate" ? `${zone!.name} تحتاج ري الآن` : d.decision === "within_hours" ? `${zone!.name} ستحتاج ري قريباً` : "كل المناطق بحالة جيدة";
+  const head = !d ? "لا توجد توصية بعد" : d.decision === "immediate" ? `${line!.name} تحتاج ري الآن` : d.decision === "within_hours" ? `${line!.name} ستحتاج ري قريباً` : "كل خطوط الري بحالة جيدة";
   return (
     <section className="card ai-card">
       <div className="ai-heading"><span><Icon name="spark" /></span><div><small>توصية الذكاء الاصطناعي</small><h2>{head}</h2></div></div>
@@ -106,16 +106,16 @@ function AiCard({ zone }: { zone?: Zone }) {
 export default function OverviewPage() {
   const nav = useNavigate();
   const o = useGet<Overview>([], "/admin/stats/overview", undefined, { refetchInterval: 30_000 });
-  const zonesQ = useGet<List<Zone>>([], "/admin/zones", { limit: 200 }, { refetchInterval: 60_000 });
+  const linesQ = useGet<List<Line>>([], "/admin/lines", { limit: 200 }, { refetchInterval: 60_000 });
   const alerts = useGet<List<any>>([], "/admin/alerts", { open_only: true, limit: 4 });
   const ev = useGet<List<any>>([], "/admin/irrigation-events", { limit: 8 });
-  const zones = useMemo(() => [...(zonesQ.data?.items ?? [])].sort((a, b) => RANK[a.decision?.decision ?? "no_need"] - RANK[b.decision?.decision ?? "no_need"]), [zonesQ.data]);
+  const lines = useMemo(() => [...(linesQ.data?.items ?? [])].sort((a, b) => RANK[a.decision?.decision ?? "no_need"] - RANK[b.decision?.decision ?? "no_need"]), [linesQ.data]);
   if (o.isLoading) return <Spinner />;
   if (o.isError || !o.data) return <ErrorState text="تعذّر تحميل النظرة العامة." onRetry={() => o.refetch()} />;
   const d = o.data;
-  const urgent = zones.filter((z) => z.decision?.decision === "immediate").length, soon = zones.filter((z) => z.decision?.decision === "within_hours").length;
+  const urgent = lines.filter((z) => z.decision?.decision === "immediate").length, soon = lines.filter((z) => z.decision?.decision === "within_hours").length;
   const tank = d.tanks?.[0];
-  const byZone = (ev.data?.items ?? []).filter((e) => e.actual_volume_l ?? e.planned_volume_l).map((e) => ({ name: e.zone_name, liters: e.actual_volume_l ?? e.planned_volume_l }));
+  const byLine = (ev.data?.items ?? []).filter((e) => e.actual_volume_l ?? e.planned_volume_l).map((e) => ({ name: e.line_name, liters: e.actual_volume_l ?? e.planned_volume_l }));
   return (
     <>
       <PageIntro eyebrow="نظرة مباشرة على العمليات" title="لوحة الزراعة الذكية" description="راقب المزارع والحساسات وقرارات الري عبر شبكة المزارع المتصلة.">
@@ -124,27 +124,27 @@ export default function OverviewPage() {
         <Button onClick={() => nav("/valves")}><Icon name="drop" size={15} />التحكم بالري</Button>
       </PageIntro>
       <div className="stats-grid">
-        <StatCard icon="leaf" label="المزارع" value={<Num>{d.farms}</Num>} note={<><Num>{d.zones}</Num> مناطق مزروعة</>} />
+        <StatCard icon="leaf" label="المزارع" value={<Num>{d.farms}</Num>} note={<><Num>{d.lines}</Num> خطوط ري مزروعة</>} />
         <StatCard icon="users" label="المزارعون" value={<Num>{d.farmers}</Num>} chip={d.self_signups_7d ? <>+<Num>{d.self_signups_7d}</Num> من التطبيق</> : undefined} note="حسابات نشطة" />
         <StatCard icon="cpu" tone="blue" label="الأجهزة المتصلة" value={<Num>{d.devices_online}/{d.devices}</Num>} chip={d.devices ? <Num>{Math.round((d.devices_online / d.devices) * 100)}%</Num> : undefined}
           note={d.devices_pending ? <Link className="text-amber-600" to="/devices"><Num>{d.devices_pending}</Num> بانتظار اعتماد الأمن</Link> : "كل الأجهزة معتمدة"} />
         <StatCard icon="drop" tone="blue" label="عمليات الري اليوم" value={<Num>{d.irrigation_events_today}</Num>} note={d.running_now ? <>الجارية الآن: <Num>{d.running_now}</Num></> : "لا يوجد ري جارٍ"} />
         <StatCard icon="waves" label="مياه اليوم" value={<><Num>{fmtNum(d.water_today_l)}</Num> لتر</>} note="في كل المزارع" />
         <StatCard icon="alert" tone="red" label="تنبيهات مفتوحة" value={<Num>{d.open_alerts}</Num>} note={<Link className="text-brand-600" to="/alerts">عرض التنبيهات</Link>} />
-        <StatCard icon="spark" tone="purple" label="توصيات الذكاء الاصطناعي" value={<Num>{zones.filter((z) => z.decision).length}</Num>} chip={urgent ? <><Num>{urgent}</Num> فوري</> : undefined}
+        <StatCard icon="spark" tone="purple" label="توصيات الذكاء الاصطناعي" value={<Num>{lines.filter((z) => z.decision).length}</Num>} chip={urgent ? <><Num>{urgent}</Num> فوري</> : undefined}
           note={<><Num>{urgent}</Num> ري فوري · <Num>{soon}</Num> خلال ساعات</>} />
         <StatCard icon="drop" tone={tank?.status === "empty" ? "red" : tank?.status === "low" ? "amber" : "blue"} label="خزان المياه" value={tank?.level_pct == null ? "—" : <Num>{Math.round(tank.level_pct)}%</Num>}
           note={tank ? <>{TANK_AR[tank.status][0]} · {tank.farm_name}</> : "لا يوجد حساس مستوى"} />
         <StatCard icon="leaf" tone="amber" label="المحاصيل المفعّلة" value={<Num>{d.crops}</Num>} note={<Link className="text-brand-600" to="/crops">كتالوج المحاصيل</Link>} />
       </div>
       <div className="dashboard-grid">
-        <SensorOverview zones={zones} water={d.water_today_l} />
-        <AiCard zone={zones[0]} />
+        <SensorOverview lines={lines} water={d.water_today_l} />
+        <AiCard line={lines[0]} />
       </div>
       <section className="card">
-        <SectionHead title="حالة المناطق" subtitle="الحالة المباشرة لكل المناطق المزروعة" action={<Button variant="ghost" onClick={() => nav("/farms")}>كل المزارع <Icon name="arrow" size={14} /></Button>} />
-        <div className="q-table-wrap overflow-x-auto"><table className="q-table w-full text-sm"><thead><tr><th className="text-start">المنطقة</th><th className="text-start">رطوبة التربة</th><th className="text-start">الجو</th><th className="text-start">قرار الري</th><th className="text-start">الصمام</th><th /></tr></thead>
-          <tbody>{zones.map((z) => { const m = z.latest?.soil_moisture_pct; const dec = DECISION[z.decision?.decision ?? ""];
+        <SectionHead title="حالة خطوط الري" subtitle="الحالة المباشرة لكل خطوط الري المزروعة" action={<Button variant="ghost" onClick={() => nav("/farms")}>كل المزارع <Icon name="arrow" size={14} /></Button>} />
+        <div className="q-table-wrap overflow-x-auto"><table className="q-table w-full text-sm"><thead><tr><th className="text-start">خط الري</th><th className="text-start">رطوبة التربة</th><th className="text-start">الجو</th><th className="text-start">قرار الري</th><th className="text-start">الصمام</th><th /></tr></thead>
+          <tbody>{lines.map((z) => { const m = z.latest?.soil_moisture_pct; const dec = DECISION[z.decision?.decision ?? ""];
             return (
               <tr key={z.id} className="cursor-pointer" onClick={() => nav(`/farms/${z.farm_id}`)}>
                 <td><div className="primary-cell"><span className="table-icon"><Icon name="leaf" size={16} /></span><span><b>{z.name}</b><small>{z.crop?.name_ar ?? "—"}</small></span></div></td>
@@ -159,7 +159,7 @@ export default function OverviewPage() {
       <div className="bottom-grid">
         <section className="card">
           <SectionHead title="آخر عمليات الري" subtitle="الكمية بالتر لكل عملية" action={<Button variant="ghost" onClick={() => nav("/irrigation")}>السجل <Icon name="arrow" size={14} /></Button>} />
-          {byZone.length ? <div className="h-52" dir="ltr"><ResponsiveContainer><BarChart data={byZone} margin={{ left: -18 }}><CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="name" fontSize={11} stroke="var(--muted)" /><YAxis fontSize={11} stroke="var(--muted)" /><Tooltip formatter={(v: number) => [`${v} لتر`, "الكمية"]} /><Bar dataKey="liters" fill="#16845b" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div>
+          {byLine.length ? <div className="h-52" dir="ltr"><ResponsiveContainer><BarChart data={byLine} margin={{ left: -18 }}><CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="name" fontSize={11} stroke="var(--muted)" /><YAxis fontSize={11} stroke="var(--muted)" /><Tooltip formatter={(v: number) => [`${v} لتر`, "الكمية"]} /><Bar dataKey="liters" fill="#16845b" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div>
             : <p className="py-8 text-center text-sm text-slate-500">لا توجد عمليات ري بعد.</p>}
         </section>
         <section className="card">

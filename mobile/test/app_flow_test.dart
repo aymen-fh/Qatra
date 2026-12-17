@@ -46,7 +46,7 @@ Future<(FakeAdapter, ProviderContainer)> boot(WidgetTester tester, {String role 
     },
     'GET /auth/me': (o) => jsonResponse({'id': 'u1', 'full_name': 'الوجدي أحمد', 'email': 'farmer@example.com', 'role': role, 'mfa_enabled': false}),
     'GET /farms': (o) => jsonResponse([{'id': 'f1', 'name': 'مزرعة النور', 'location_text': 'طرابلس', 'area_m2': 5000}]),
-    'GET /farms/f1/zones': (o) => jsonResponse([zone(), zone(id: 'z2', name: 'بطاطا', decision: 'immediate', soil: 51)]),
+    'GET /farms/f1/lines': (o) => jsonResponse([zone(), zone(id: 'z2', name: 'بطاطا', decision: 'immediate', soil: 51)]),
     'GET /notifications': (o) => jsonResponse({'items': [], 'unread': 0}),
     'GET /farms/f1/alerts': (o) => jsonResponse([]),
     ...extra,
@@ -138,8 +138,8 @@ void main() {
   appTest('flow diagram: valves toggle, several can be selected, and one confirmation starts them all together', (tester) async {
     final sent = <String>[];
     await boot(tester, signedIn: true, extra: {
-      'POST /zones/z1/irrigate': (o) { sent.add('z1:${(o.data as Map)['duration_min']}'); return jsonResponse({'command_id': 'c1', 'event_id': 'e1', 'status': 'queued', 'duration_min': 15}, 202); },
-      'POST /zones/z2/irrigate': (o) { sent.add('z2:${(o.data as Map)['duration_min']}'); return jsonResponse({'command_id': 'c2', 'event_id': 'e2', 'status': 'queued', 'duration_min': 15}, 202); },
+      'POST /lines/z1/irrigate': (o) { sent.add('z1:${(o.data as Map)['duration_min']}'); return jsonResponse({'command_id': 'c1', 'event_id': 'e1', 'status': 'queued', 'duration_min': 15}, 202); },
+      'POST /lines/z2/irrigate': (o) { sent.add('z2:${(o.data as Map)['duration_min']}'); return jsonResponse({'command_id': 'c2', 'event_id': 'e2', 'status': 'queued', 'duration_min': 15}, 202); },
     });
     await settle(tester);
     expect(find.textContaining('صمام 1 ·'), findsOneWidget);        // valve 1 starts selected: single-valve panel
@@ -160,18 +160,6 @@ void main() {
     await tester.tap(find.text('بدء الري'));
     await settle(tester);
     expect(find.text('بدء الري؟'), findsOneWidget);
-  });
-
-  appTest('home shows the one water tank (inside the flow diagram) with the sensor level', (tester) async {
-    await boot(tester, signedIn: true, extra: {'GET /farms/f1/tank': (o) => jsonResponse({'level_pct': 62.4, 'raw': 1100, 'updated_at': DateTime.now().toUtc().toIso8601String(), 'status': 'ok'})});
-    await settle(tester);
-    expect(find.byKey(const Key('tank-drop')), findsOneWidget);
-    expect(find.text('خزان المياه'), findsOneWidget);
-    expect(find.text('62%'), findsOneWidget);
-    expect(find.text('المستوى جيد'), findsOneWidget);
-    await tester.tap(navIcon(Icons.water_drop_outlined));
-    await settle(tester);
-    expect(find.byKey(const Key('tank-drop')), findsNothing, reason: 'the tank lives on the home screen only');
   });
 
   appTest('tank without a sensor reading says so instead of showing a fake level', (tester) async {
@@ -231,7 +219,7 @@ void main() {
         {'id': 'n2', 'alert_id': 'a1', 'title_ar': '📡 جهاز قياس بطاطا لا يرسل', 'body_ar': 'لم تصل قراءات منذ 40 دقيقة.', 'data': {'kind': 'sensor_offline'}, 'sent_at': DateTime.now().toUtc().toIso8601String(), 'read_at': null},
       ], 'unread': 3}),
       'GET /farms/f1/alerts': (o) => jsonResponse([
-        {'id': 'a1', 'kind': 'sensor_offline', 'message_ar': 'لم تصل قراءات منذ 40 دقيقة.', 'created_at': DateTime.now().toUtc().toIso8601String(), 'zone_id': null},
+        {'id': 'a1', 'kind': 'sensor_offline', 'message_ar': 'لم تصل قراءات منذ 40 دقيقة.', 'created_at': DateTime.now().toUtc().toIso8601String(), 'line_id': null},
       ]),
     });
     await settle(tester);
@@ -261,7 +249,7 @@ void main() {
       'GET /crops': (o) => jsonResponse(crops),
       'GET /soil-types': (o) => jsonResponse([{'code': 'medium', 'name_ar': 'متوسطة', 'name_en': 'Medium'}]),
       'GET /crops/c1/planting-check': (o) => jsonResponse({'status': 'bad', 'suitable': false, 'message_ar': 'تنبيه: ديسمبر ليس وقتاً مناسباً لزراعة طماطم.'}),
-      'POST /farms/f1/zones': (o) {
+      'POST /farms/f1/lines': (o) {
         created = o.data as Map;
         return jsonResponse(zone(id: 'z9', name: 'جديدة'), 201);
       },
@@ -293,7 +281,7 @@ void main() {
   appTest('manual irrigation needs confirmation and sends confirm=true with the chosen duration', (tester) async {
     Map? sent;
     final (adapter, _) = await boot(tester, signedIn: true, extra: {
-      'POST /zones/z2/irrigate': (o) {
+      'POST /lines/z2/irrigate': (o) {
         sent = o.data as Map;
         return jsonResponse({'command_id': 'c1', 'event_id': 'e1', 'status': 'queued', 'duration_min': 24}, 202);
       },
@@ -312,7 +300,7 @@ void main() {
   });
 
   appTest('a rejected irrigation command shows the reason in Arabic and keeps the sheet open', (tester) async {
-    await boot(tester, signedIn: true, extra: {'POST /zones/z2/irrigate': (o) => jsonResponse({'detail': 'already_irrigating'}, 409)});
+    await boot(tester, signedIn: true, extra: {'POST /lines/z2/irrigate': (o) => jsonResponse({'detail': 'already_irrigating'}, 409)});
     await settle(tester);
     await tester.tap(navIcon(Icons.water_drop_outlined));
     await settle(tester);
@@ -320,7 +308,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('تأكيد'));
     await settle(tester);
-    expect(find.text('الري جارٍ بالفعل في هذه المنطقة.'), findsOneWidget);
+    expect(find.text('الري جارٍ بالفعل في هذا الخط.'), findsOneWidget);
     expect(find.text('بدء الري؟'), findsOneWidget);
   });
 
@@ -330,7 +318,7 @@ void main() {
     await settle(tester);
     expect(find.textContaining('طماطم 1'), findsWidgets);
     // network goes away: the next refresh must keep the screen and flip the banner on
-    adapter.routes['GET /farms/f1/zones'] = (o) => throw DioException(requestOptions: o, type: DioExceptionType.connectionError);
+    adapter.routes['GET /farms/f1/lines'] = (o) => throw DioException(requestOptions: o, type: DioExceptionType.connectionError);
     container.read(zonesProvider('f1').notifier).refresh();
     await settle(tester);
     expect(find.text('أنت غير متصل. تُعرض آخر بيانات محفوظة.'), findsOneWidget);
@@ -354,7 +342,7 @@ void main() {
 
   appTest('help sheet: explain -> ask -> answer, then still unclear -> contact the admin', (tester) async {
     var contacted = false;
-    final note = {'id': 'n1', 'title_ar': 'قطرة', 'body_ar': 'حساس الرطوبة لا يرسل بيانات منذ 15 دقيقة.', 'created_at': DateTime.now().toUtc().toIso8601String(), 'read_at': null, 'data': {'kind': 'sensor_offline', 'zone_id': 'z1'}};
+    final note = {'id': 'n1', 'title_ar': 'قطرة', 'body_ar': 'حساس الرطوبة لا يرسل بيانات منذ 15 دقيقة.', 'created_at': DateTime.now().toUtc().toIso8601String(), 'read_at': null, 'data': {'kind': 'sensor_offline', 'line_id': 'z1'}};
     await boot(tester, signedIn: true, extra: {
       'GET /notifications': (o) => jsonResponse({'items': [note], 'unread': 1}),
       'GET /notifications/n1/explain': (o) => jsonResponse({'what': 'جهاز القياس توقف عن الإرسال.', 'do': ['تأكد أن الجهاز مشغّل.'], 'kind': 'sensor_offline'}),

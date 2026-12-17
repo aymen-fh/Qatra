@@ -67,7 +67,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                             padding: const EdgeInsets.all(14),
                             onTap: () {
                               ref.read(notificationsProvider.notifier).markRead(x);
-                              final zone = x.data?['zone_id'] as String?;
+                              final zone = x.data?['line_id'] as String?;
                               if (zone != null && farm != null) context.push('/zones/$zone?farm=${farm.id}');
                             },
                             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
