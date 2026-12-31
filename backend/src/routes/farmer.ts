@@ -6,29 +6,10 @@ import { requireRole } from "../plugins/auth.js";
 import { HttpError } from "../security/errors.js";
 import { parse } from "../security/validate.js";
 import { askAi, explain as explainKind, guideAnswer, kindOf } from "../services/explain.js";
-import { FarmIn, farmJson, farmingOps, predictionJson, type Actor } from "../services/farming.js";
+import { FarmIn, farmJson, farmingOps, localParts, predictionJson, type Actor } from "../services/farming.js";
 import { checkSeason } from "../services/season.js";
 
 type Doc = any;   // eslint-disable-line @typescript-eslint/no-explicit-any
-
-function explainPrediction(p: Doc): { explanation_ar: string; explanation_en: string } {
-  const h = p.hours_to_threshold as number | undefined;
-  if (p.decision === "immediate") return { explanation_ar: "رطوبة التربة وصلت إلى الحد الحرج لهذا المحصول، ويُنصح بالري الآن.", explanation_en: "Soil moisture has reached this crop's critical level; irrigate now." };
-  if (p.decision === "within_hours") {
-    const hh = h != null ? h.toFixed(0) : "عدة";
-    return { explanation_ar: `تنخفض رطوبة التربة ومن المتوقع أن تصل إلى الحد الحرج خلال ${hh} ساعات تقريباً.`, explanation_en: `Soil moisture is falling and is expected to reach the critical level in about ${h != null ? h.toFixed(0) : "a few"} hours.` };
-  }
-  if (p.decision === "postpone_rain") return { explanation_ar: "المطر متوقع قريباً، لذلك يُنصح بتأجيل الري.", explanation_en: "Rain is expected soon, so irrigation is postponed." };
-  return { explanation_ar: "رطوبة التربة كافية ولا يُتوقع الوصول إلى الحد الحرج خلال 12 ساعة القادمة.", explanation_en: "Soil moisture is sufficient and is not expected to reach the critical level within 12 hours." };
-}
-
-/** Local calendar day (YYYY-MM-DD) and hour in the farm's timezone. */
-function localParts(d: Date, tz: string): { day: string; hour: string } {
-  const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(d);
-  const g = (t: string) => f.find((x) => x.type === t)!.value;
-  return { day: `${g("year")}-${g("month")}-${g("day")}`, hour: g("hour") };
-}
-
 
 export default async function farmerRoutes(app: FastifyInstance): Promise<void> {
   const farmer = { preHandler: requireRole(app, "farmer") };
@@ -62,16 +43,8 @@ export default async function farmerRoutes(app: FastifyInstance): Promise<void> 
   app.get("/lines/:id/latest", farmer, async (req) => ops.latestReadings(await ops.ownLine(id(req), me(req))));
   app.get("/lines/:id/readings", farmer, async (req) => ops.readings(await ops.ownLine(id(req), me(req)), req.query));
 
-  const latestPrediction = async (lineId: string) => {
-    const pr = await Prediction.findOne({ line_id: lineId }).sort({ created_at: -1 });
-    if (!pr) throw new HttpError(404, "no_prediction");
-    return pr;
-  };
-  app.get("/lines/:id/predictions/latest", farmer, async (req) => predictionJson(await latestPrediction((await ops.ownLine(id(req), me(req))).id)));
-  app.get("/lines/:id/recommendation", farmer, async (req) => {
-    const pr = await latestPrediction((await ops.ownLine(id(req), me(req))).id);
-    return { ...predictionJson(pr), ...explainPrediction(pr), source: pr.used_fallback ? "rule_fallback" : "ai_model" };
-  });
+  app.get("/lines/:id/predictions/latest", farmer, async (req) => predictionJson(await ops.latestPrediction((await ops.ownLine(id(req), me(req))).id)));
+  app.get("/lines/:id/recommendation", farmer, async (req) => ops.recommendation(await ops.ownLine(id(req), me(req))));
 
   app.post("/lines/:id/irrigate", farmer, async (req, reply) => reply.code(202).send(await ops.irrigate(me(req), id(req), req.body)));
   app.post("/lines/:id/stop", farmer, async (req, reply) => reply.code(202).send(await ops.stop(me(req), id(req))));
@@ -85,38 +58,7 @@ export default async function farmerRoutes(app: FastifyInstance): Promise<void> 
   });
 
   // ---------------------------------------------------------------- water usage
-  app.get("/farms/:id/water-usage", farmer, async (req) => {
-    const f = await ownFarm((req.params as any).id, req.principal!.user.id);
-    const { period } = parse(zz.object({ period: zz.enum(["day", "week", "month"]).default("week") }), req.query);
-    const tz = f.timezone || "Africa/Tripoli";
-    const hourly = period === "day", n = hourly ? 24 : period === "week" ? 7 : 30;
-    const now = new Date();
-    const keys: string[] = [];   // bucket labels, oldest first, in farm-local time
-    for (let i = n - 1; i >= 0; i--) {
-      const t = new Date(now.getTime() - i * (hourly ? 3_600_000 : 86_400_000)), p = localParts(t, tz);
-      keys.push(hourly ? `${p.day}T${p.hour}:00` : p.day);
-    }
-    const since = new Date(now.getTime() - n * (hourly ? 3_600_000 : 86_400_000));
-    const lines = new Map<string, Doc>((await IrrigationLine.find({ farm_id: f.id })).map((l) => [l.id, l]));
-    const evs = await IrrigationEvent.find({ line_id: { $in: [...lines.keys()] }, status: { $in: ["completed", "aborted"] }, started_at: { $gte: since } });
-    const series = new Map(keys.map((k) => [k, 0])), perLine = new Map<string, number>();
-    for (const e of evs) {
-      const vol = e.actual_volume_l ?? (e.status === "completed" ? e.planned_volume_l ?? 0 : 0);
-      const p = localParts(e.started_at, tz), key = hourly ? `${p.day}T${p.hour}:00` : p.day;
-      if (series.has(key)) series.set(key, series.get(key)! + vol);
-      perLine.set(e.line_id, (perLine.get(e.line_id) ?? 0) + vol);
-    }
-    const total = [...series.values()].reduce((a, b) => a + b, 0);
-    let baseline: number | null = null;   // fixed daily schedule that replaces each day's crop water use (ETc / efficiency x area), ASSUMPTIONS #29
-    if (!hourly) {
-      const preds = await Prediction.aggregate([{ $match: { line_id: { $in: [...lines.keys()] }, created_at: { $gte: since }, etc_mm: { $ne: null } } }, { $group: { _id: "$line_id", avg: { $avg: "$etc_mm" } } }]);
-      if (preds.length) baseline = Math.round(preds.reduce((s, r) => s + (r.avg * (lines.get(r._id)?.area_m2 ?? 0)) / (lines.get(r._id)?.efficiency || 0.9) * n, 0) * 10) / 10;
-    }
-    const r1 = (v: number) => Math.round(v * 10) / 10;
-    return { period, unit: "L", total_l: r1(total), events: evs.length, baseline_l: baseline, saved_l: baseline != null ? r1(Math.max(0, baseline - total)) : null,
-      series: keys.map((k) => ({ t: k, liters: r1(series.get(k)!) })),
-      by_line: [...perLine.entries()].sort((a, b) => b[1] - a[1]).map(([id, v]) => ({ line_id: id, name: lines.get(id)?.name, liters: r1(v) })) };
-  });
+  app.get("/farms/:id/water-usage", farmer, async (req) => ops.waterUsage(await ops.ownFarm(id(req), me(req)), req.query));
 
   // ---------------------------------------------------------------- alerts, notifications, push tokens
   const alertJson = (a: Doc) => ({ id: a.id, line_id: a.line_id ?? null, kind: a.kind, severity: a.severity, message_ar: a.message_ar, message_en: a.message_en ?? null, created_at: a.created_at, acknowledged_at: a.acknowledged_at ?? null });

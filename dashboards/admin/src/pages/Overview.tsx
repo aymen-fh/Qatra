@@ -46,10 +46,10 @@ function FarmMap({ farms }: { farms: Overview["farm_map"] }) {
 
 type Line = { id: string; farm_id: string; name: string; valve_state?: string; theta_crit?: number | null; crop?: { name_ar: string } | null;
   latest?: { soil_moisture_pct?: number | null; air_temp_c?: number | null; air_humidity_pct?: number | null; updated_at?: string | null } | null;
-  decision?: { decision: "immediate" | "within_hours" | "no_need"; theta_now?: number; theta_6h?: number; hours_to_threshold?: number | null; recommended_volume_l?: number | null;
+  decision?: { decision: "immediate" | "within_hours" | "no_need" | "postpone_rain"; theta_now?: number; theta_6h?: number; hours_to_threshold?: number | null; recommended_volume_l?: number | null;
     recommended_duration_min?: number | null; confidence?: number | null } | null; irrigation?: unknown };
-const DECISION: Record<string, [string, "red" | "amber" | "green"]> = { immediate: ["ري فوري", "red"], within_hours: ["خلال ساعات", "amber"], no_need: ["لا يحتاج", "green"] };
-const RANK = { immediate: 0, within_hours: 1, no_need: 2 } as const;
+const DECISION: Record<string, [string, "red" | "amber" | "green"]> = { immediate: ["ري فوري", "red"], within_hours: ["خلال ساعات", "amber"], no_need: ["لا يحتاج", "green"], postpone_rain: ["تأجيل للمطر", "green"] };
+const RANK = { immediate: 0, within_hours: 1, no_need: 2, postpone_rain: 2 } as const;
 const avg = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 /** The design's "Real-time sensor overview": averages across lines + soil-moisture curve of the most urgent line. */
@@ -146,7 +146,7 @@ export default function OverviewPage() {
         <div className="q-table-wrap overflow-x-auto"><table className="q-table w-full text-sm"><thead><tr><th className="text-start">خط الري</th><th className="text-start">رطوبة التربة</th><th className="text-start">الجو</th><th className="text-start">قرار الري</th><th className="text-start">الصمام</th><th /></tr></thead>
           <tbody>{lines.map((z) => { const m = z.latest?.soil_moisture_pct; const dec = DECISION[z.decision?.decision ?? ""];
             return (
-              <tr key={z.id} className="cursor-pointer" onClick={() => nav(`/farms/${z.farm_id}`)}>
+              <tr key={z.id} className="cursor-pointer" onClick={() => nav(`/lines/${z.id}`)}>
                 <td><div className="primary-cell"><span className="table-icon"><Icon name="leaf" size={16} /></span><span><b>{z.name}</b><small>{z.crop?.name_ar ?? "—"}</small></span></div></td>
                 <td><div className="min-w-[90px]"><b><Num>{m == null ? "—" : `${Math.round(m)}%`}</Num></b><div className={`progress ${dec?.[1] === "red" ? "red" : dec?.[1] === "amber" ? "amber" : ""}`}><i style={{ width: `${Math.min(100, m ?? 0)}%` }} /></div></div></td>
                 <td><b><Num>{z.latest?.air_temp_c ?? "—"}°C</Num></b><small className="block text-xs text-slate-500">رطوبة <Num>{z.latest?.air_humidity_pct ?? "—"}%</Num></small></td>

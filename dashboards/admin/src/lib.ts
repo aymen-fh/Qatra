@@ -24,7 +24,7 @@ export function useAct<A = void, R = any>(fn: (a: A) => Promise<R>, opts: { ok?:
 }
 
 export const MODE_AR: Record<string, string> = { auto: "تلقائي", manual: "يدوي", off: "متوقف" };
-export const DECISION_AR: Record<string, string> = { no_need: "لا تحتاج ري", within_hours: "تحتاج ري قريباً", immediate: "تحتاج ري فوري" };
+export const DECISION_AR: Record<string, string> = { no_need: "لا تحتاج ري", within_hours: "تحتاج ري قريباً", immediate: "تحتاج ري فوري", postpone_rain: "تأجيل بسبب المطر" };
 export const TRIGGER_AR: Record<string, string> = { ai: "الذكاء الاصطناعي", schedule: "جدول", threshold: "عتبة", manual: "يدوي", emergency_stop: "إيقاف طارئ" };
 export const STATUS_AR: Record<string, string> = { queued: "بانتظار الإرسال", running: "جارٍ", completed: "مكتمل", aborted: "أُوقف", failed: "فشل" };
 export const TRUST_AR: Record<string, string> = { pending: "بانتظار الاعتماد", approved: "معتمد", quarantined: "معزول", revoked: "مسحوب" };
@@ -33,3 +33,7 @@ export const SOIL_AR: Record<string, string> = { fine: "طينية", medium: "م
 export const METHOD_AR: Record<string, string> = { drip: "تنقيط", sprinkler: "رش", surface: "سطحي" };
 export const DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
 export type List<T> = { total: number; items: T[] };
+export const PHONE = /^(0?9\d{8}|(\+|00)?2189\d{8}|\+[1-9]\d{7,14})$/;
+
+/** Stops the running irrigation of one or more lines. */
+export const useStop = () => useAct((ids: string[]) => Promise.all(ids.map((id) => api.post(`/admin/lines/${id}/stop`))), { ok: "تم إرسال أمر الإيقاف", invalidate: ["/admin/farms", "/admin/lines", "/admin/irrigation"] });

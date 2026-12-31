@@ -59,6 +59,9 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const sendCsv = (reply: FastifyReply, name: string, body: string, bom = false) =>
       reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${name}"`).send((bom ? "﻿" : "") + body);
 
+    /** Deleting a farm keeps its lines (history), so every cross-farm list must skip them. */
+    const liveFarmIds = async () => (await Farm.find({ deleted_at: { $exists: false } }).select("_id")).map((f) => f.id);
+
     // ---------------------------------------------------------------- overview
     adm.get("/stats/overview", async () => {
       const now = new Date(), day = new Date(now); day.setUTCHours(0, 0, 0, 0);
@@ -68,7 +71,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
         { $group: { _id: null, v: { $sum: { $ifNull: ["$actual_volume_l", "$planned_volume_l"] } } } }]);
       const farmer = { role: "farmer", deleted_at: { $exists: false } };
       return {
-        farmers: await User.countDocuments(farmer), farms: farms.length, lines: await IrrigationLine.countDocuments(), devices: await Device.countDocuments(),
+        farmers: await User.countDocuments(farmer), farms: farms.length, lines: await IrrigationLine.countDocuments({ farm_id: { $in: farms.map((f) => f.id) } }), devices: await Device.countDocuments(),
         devices_online: await Device.countDocuments({ last_seen_at: { $gte: online } }), devices_pending: await Device.countDocuments({ trust_status: "pending" }),
         crops: await Crop.countDocuments({ is_active: true }), water_today_l: r1(water?.v ?? 0),
         irrigation_events_today: await IrrigationEvent.countDocuments({ $or: [{ started_at: { $gte: day } }, { started_at: { $exists: false }, planned_start: { $gte: day } }] }),
@@ -93,6 +96,13 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
       const fc = new Map(counts.map((c) => [c._id, c.n]));
       return { total, items: rows.map((u) => ({ id: u.id, full_name: u.full_name, email: u.email ?? null, phone: u.phone ?? null, status: u.status, created_at: u.created_at,
         self_signup: !u.created_by && !u.email, last_login_at: u.last_login_at ?? null, farms: fc.get(u.id) ?? 0 })) };
+    });
+
+    adm.get("/users/:id", async (req) => {
+      const u = await User.findById(pid(req));
+      if (!u || u.role !== "farmer" || u.deleted_at) throw new HttpError(404, "not_found");
+      return { id: u.id, full_name: u.full_name, email: u.email ?? null, phone: u.phone ?? null, status: u.status, created_at: u.created_at, self_signup: !u.created_by && !u.email,
+        last_login_at: u.last_login_at ?? null, farms: await Farm.countDocuments({ owner_id: u.id, deleted_at: { $exists: false } }) };
     });
 
     adm.post("/users", async (req, reply) => {
@@ -159,14 +169,17 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     adm.patch("/farms/:id", async (req) => farmJson(await ops.patchFarm(me(req), pid(req), req.body)));
     adm.delete("/farms/:id", async (req, reply) => { await ops.deleteFarm(me(req), pid(req)); return reply.code(204).send(); });
 
+    adm.get("/farms/:id/water-usage", async (req) => ops.waterUsage(await ops.ownFarm(pid(req), me(req)), req.query));
+
     adm.get("/lines", async (req) => {
       const { farm_id } = parse(z.object({ farm_id: z.string().optional() }), req.query), pg = parse(Page, req.query);
-      const cond = farm_id ? { farm_id } : {};
+      const live = await liveFarmIds(), cond = { farm_id: { $in: farm_id ? live.filter((x) => x === farm_id) : live } };
       const [total, rows] = await Promise.all([IrrigationLine.countDocuments(cond), IrrigationLine.find(cond).sort({ created_at: 1 }).skip(pg.offset).limit(pg.limit)]);
       return { total, items: await Promise.all(rows.map(ops.lineSummary)) };
     });
     adm.post("/farms/:id/lines", async (req, reply) => reply.code(201).send(await ops.lineSummary(await ops.createLine(me(req), pid(req), req.body))));
     adm.get("/lines/:id", async (req) => ops.lineSummary(await ops.ownLine(pid(req), me(req))));
+    adm.get("/lines/:id/recommendation", async (req) => ops.recommendation(await ops.ownLine(pid(req), me(req))));
     adm.patch("/lines/:id", async (req) => ops.lineSummary(await ops.patchLine(me(req), pid(req), req.body)));
     adm.delete("/lines/:id", async (req, reply) => { await ops.deleteLine(me(req), pid(req)); return reply.code(204).send(); });
     adm.patch("/lines/:id/mode", async (req) => { const z = await ops.setMode(me(req), pid(req), req.body); return { id: z.id, mode: z.mode }; });

@@ -63,6 +63,44 @@ test("farmers, farms, lines across owners; the owner must be a farmer", async ()
   expect((await send("PATCH", `/admin/farms/${withLines.id}`, { name: "اسم جديد" })).body.name).toBe("اسم جديد");
 });
 
+test("several farmers, each with several farms; a new farmer sees exactly their own farms in the app", async () => {
+  const ids: string[] = [];
+  for (const [i, phone] of ["0917777771", "0917777772"].entries()) {
+    const u = await send("POST", "/admin/users", { full_name: `مزارع ${i}`, phone, password: "Strong-Pass-1234" });
+    expect(u.status).toBe(201);
+    ids.push(u.body.id);
+    for (const n of [1, 2, 3]) expect((await send("POST", "/admin/farms", { name: `مزرعة ${i}-${n}`, owner_id: u.body.id })).status).toBe(201);
+  }
+  expect((await get(`/admin/farms?owner_id=${ids[0]}`)).body.total).toBe(3);
+  expect((await get(`/admin/users/${ids[0]}`)).body).toMatchObject({ full_name: "مزارع 0", farms: 3 });
+  const tok = (await call(app, { method: "POST", url: "/auth/login", json: { phone: "0917777771", password: "Strong-Pass-1234" } })).body;
+  const mine = (await call(app, { method: "GET", url: "/farms", headers: bearer(tok) })).body;
+  expect(mine.map((f: any) => f.name)).toEqual(["مزرعة 0-1", "مزرعة 0-2", "مزرعة 0-3"]);
+  expect((await call(app, { method: "POST", url: "/farms", headers: bearer(tok), json: { name: "من التطبيق" } })).status).toBe(201);
+  expect((await get(`/admin/farms?owner_id=${ids[0]}`)).body.total).toBe(4);   // farms added in the app show up for the admin
+  expect((await get(`/admin/users/${(await User.findOne({ role: "admin" }))!.id}`)).status).toBe(404);
+});
+
+test("editing one field of a line keeps the others", async () => {
+  const z = await line();
+  await send("PATCH", `/admin/lines/${z.id}`, { moisture_target: 72, irrigation_method: "sprinkler", max_runtime_min: 25 });
+  const r = await send("PATCH", `/admin/lines/${z.id}`, { name: "اسم آخر" });
+  expect(r.body).toMatchObject({ name: "اسم آخر", moisture_target: 72, irrigation_method: "sprinkler", max_runtime_min: 25 });
+});
+
+test("a deleted farm disappears with its lines; recommendation and water usage match the farmer routes", async () => {
+  const farm = (await get("/admin/farms")).body.items[0], z = await line();
+  const f = bearer(await login(app, "farmer"));
+  const usage = (await get(`/admin/farms/${farm.id}/water-usage?period=week`)).body;
+  expect(usage.series).toHaveLength(7);
+  expect(usage).toEqual((await call(app, { method: "GET", url: `/farms/${farm.id}/water-usage?period=week`, headers: f })).body);
+  const rec = await get(`/admin/lines/${z.id}/recommendation`), own = await call(app, { method: "GET", url: `/lines/${z.id}/recommendation`, headers: f });
+  expect([rec.status, rec.body]).toEqual([own.status, own.body]);
+  expect((await send("DELETE", `/admin/farms/${farm.id}`)).status).toBe(204);
+  expect((await get("/admin/lines")).body.total).toBe(0);
+  expect((await get("/admin/stats/overview")).body.lines).toBe(0);
+});
+
 test("admin never escalates: farmer-only creation, role and weak passwords handled server-side", async () => {
   const r = await send("POST", "/admin/users", { full_name: "حيلة", email: "evil@example.com", password: "Strong-Passw0rd-1", role: "super_admin" });
   expect(r.status).toBe(201);

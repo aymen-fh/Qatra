@@ -5,7 +5,8 @@ import { ALLOWED, List, api, useGet } from "./lib";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import { FarmDetail, Farms } from "./pages/Farms";
-import Farmers from "./pages/Farmers";
+import { FarmerDetail, Farmers } from "./pages/Farmers";
+import LineDetail from "./pages/LineDetail";
 import Crops from "./pages/Crops";
 import Devices from "./pages/Devices";
 import ValvesPumps from "./pages/ValvesPumps";
@@ -45,7 +46,7 @@ export default function App() {
   const loc = useLocation();
   const stats = useGet<{ open_alerts: number; devices: number; devices_online: number }>([], "/admin/stats/overview", undefined, { enabled: !!user, refetchInterval: 30_000 });
   const openAlerts = useGet<List<{ id: string; message_ar: string; severity: string; created_at: string }>>([], "/admin/alerts", { open_only: true, limit: 5 }, { enabled: !!user && bell });
-  const title = TITLES[loc.pathname] ?? TITLES["/" + loc.pathname.split("/")[1]] ?? "لوحة التحكم";
+  const title = TITLES[loc.pathname] ?? TITLES["/" + loc.pathname.split("/")[1]] ?? (loc.pathname.startsWith("/lines/") ? "خط الري" : "لوحة التحكم");
   useEffect(() => { localStorage.setItem("qatra-sidebar-collapsed", String(collapsed)); }, [collapsed]);
   useEffect(() => setBell(false), [loc.pathname]);
   const toggleSidebar = () => (window.matchMedia("(max-width: 900px)").matches ? setMenu((m) => !m) : setCollapsed((c) => !c));
@@ -109,6 +110,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/farmers" element={<Farmers />} />
+            <Route path="/farmers/:id" element={<FarmerDetail />} />
+            <Route path="/lines/:id" element={<LineDetail />} />
             <Route path="/farms" element={<Farms />} />
             <Route path="/farms/:id" element={<FarmDetail />} />
             <Route path="/crops" element={<Crops />} />
