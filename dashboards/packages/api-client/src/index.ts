@@ -51,6 +51,8 @@ const MESSAGES: Record<string, string> = {
   assignee_must_be_super_admin: "المكلَّف يجب أن يكون مشرف أمن.",
   only_admin_accounts: "هذا الإجراء لحسابات المشرفين فقط.",
   cannot_lock_super_admin: "لا يمكن قفل حساب مشرف أمن.",
+  use_logout_for_own_sessions: "لإنهاء جلستك استعمل تسجيل الخروج.",
+  cannot_reset_super_admin: "حساب مشرف الأمن لا يُعاد تعيينه من هنا؛ يغيّر كلمة مروره بنفسه.",
   not_reversible: "لا يمكن التراجع عن هذا الإجراء.",
   "integrity_failure:cipher_hash_mismatch": "فشل فحص السلامة: الملف المشفّر تغيّر.",
   integrity_failure: "فشل فحص السلامة.",

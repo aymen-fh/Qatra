@@ -1,5 +1,5 @@
-import { Badge, Button, Card, Confirm, ErrorState, Num, Spinner, Table, fmtDateTime } from "@qatra/ui";
-import { useState } from "react";
+import { Badge, Button, Card, Confirm, ErrorState, Num, Spinner, Table, fmtDateTime, useToast } from "@qatra/ui";
+import { ChangeEvent, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ATTACK_AR, api, useAct, useGet } from "../lib";
 
@@ -38,6 +38,15 @@ const MODEL_AR: Record<string, string> = { ids_http: "نموذج HTTP", ids_flow
 
 function Benchmarks() {
   const r = useGet<{ items: any[] }>([], "/security/benchmarks", { purpose: "ids" });
+  const toast = useToast();
+  const file = useRef<HTMLInputElement>(null);
+  const up = useAct((b: unknown) => api.post("/security/benchmarks", b), { ok: "استُوردت النتائج", invalidate: ["/security/benchmarks"] });
+  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try { up.mutate(JSON.parse(await f.text())); } catch { toast("الملف ليس JSON صالحاً", "err"); }
+  };
   const items = r.data?.items ?? [];
   // latest run per (model, location)
   const latest = new Map<string, any>();
@@ -45,7 +54,7 @@ function Benchmarks() {
   const chart = Object.keys(MODEL_AR).map((p) => ({ name: MODEL_AR[p], "السحابة": latest.get(`${p}|cloud`)?.latency_ms_p50 ?? null, "البوابة": latest.get(`${p}|edge`)?.latency_ms_p50 ?? null }));
   const hasEdge = [...latest.values()].some((b) => b.location === "edge");
   return (
-    <Card title="مقارنة الأداء: البوابة مقابل السحابة" actions={<Button variant="outline" onClick={() => api.download("/security/benchmarks/export?purpose=ids", "ids_benchmarks.csv")}>تصدير CSV</Button>}>
+    <Card title="مقارنة الأداء: البوابة مقابل السحابة" actions={<><input ref={file} type="file" accept="application/json,.json" hidden aria-label="ملف نتائج القياس" onChange={pick} /><Button variant="outline" disabled={up.isPending} onClick={() => file.current?.click()}>استيراد JSON</Button><Button variant="outline" disabled={!items.length} onClick={() => api.download("/security/benchmarks/export?purpose=ids", "ids_benchmarks.csv")}>تصدير CSV</Button></>}>
       {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : items.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">لا توجد نتائج بعد. شغّل <code dir="ltr">ml/benchmarks/run_benchmark.py</code> ثم استورد الملف.</p> : (<>
         <div className="h-52" dir="ltr"><ResponsiveContainer><BarChart data={chart}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="name" fontSize={11} /><YAxis fontSize={11} unit=" ms" /><Tooltip /><Legend />
           <Bar dataKey="السحابة" fill="#0ea5e9" radius={[6, 6, 0, 0]} /><Bar dataKey="البوابة" fill="#16a34a" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div>

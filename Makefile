@@ -12,6 +12,10 @@ seed:                   ## crops, soil types, 3 demo users, demo farm with 2 irr
 	cd backend && npm run seed
 demo: secrets seed      ## DEMO data (3 days of readings, irrigation history, AI predictions, alerts). Needs `make mongo` running
 	cd backend && npm run demo -- --yes
+demo-security:          ## DEMO attacks from documentation IPs through the real IDS: cases, evidence, a report (only when there are no cases yet)
+	cd backend && npm run demo:security
+attack-demo:            ## harmless attack-shaped requests to the API on localhost, to watch the security dashboard react live
+	cd backend && npm run demo:security -- --live
 run:                    ## API on :8000 (REST + /ws + MQTT worker; SIMULATE_HARDWARE=true in backend/.env gives a fake ESP32)
 	cd backend && npm run dev
 dev-admin:
@@ -39,7 +43,7 @@ dashboards-build:
 	cd dashboards && npm run admin:build && npm run security:build
 
 # ---- machine learning (offline, Python). Runtime inference is Node; these produce the JSON models it loads.
-.PHONY: ml-venv train-irrigation train-ids export-models register-models ml-test dump-routes bench-cloud attack-demo
+.PHONY: ml-venv train-irrigation train-ids export-models register-models ml-test dump-routes bench-cloud demo-security attack-demo
 ml-venv:
 	python3 -m venv ml/.venv && ml/.venv/bin/pip install numpy scikit-learn joblib pytest
 train-irrigation:

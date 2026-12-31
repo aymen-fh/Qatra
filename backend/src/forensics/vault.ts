@@ -34,8 +34,8 @@ export class Vault {
     const cipher = Buffer.concat([ci.update(plain), ci.final(), ci.getAuthTag()]);
     const dir = join(this.cfg.EVIDENCE_DIR, c.case_number);
     mkdirSync(dir, { recursive: true });
-    const path = join(dir, `${number}.enc`);
-    writeFileSync(path, cipher, { mode: 0o600 }); chmodSync(path, 0o600);
+    const path = join(dir, `${number}-${nonce.toString("hex").slice(0, 8)}.enc`);   // unique name + "wx": sealed evidence can never be overwritten, even if a case number is reused
+    writeFileSync(path, cipher, { mode: 0o600, flag: "wx" }); chmodSync(path, 0o600);
     const ev = await Evidence.create({ case_id: c.id, evidence_number: number, kind, description, time_from: t0, time_to: t1, storage_path: path, size_bytes: plain.length,
       sha256_plain: sha(plain), sha256_cipher: sha(cipher), enc_alg: "AES-256-GCM", key_id: kid, nonce, collected_by: actorId ?? undefined });
     await appendCustody(ev.id, "collected", { actor_id: actorId, sha256_observed: ev.sha256_plain, integrity_ok: true, note: `${kind}: ${description}` });

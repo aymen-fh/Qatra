@@ -1,11 +1,12 @@
 import { Badge, Button, Card, Confirm, ErrorState, Field, Input, Modal, Pager, Select, Spinner, Table, ago } from "@qatra/ui";
 import { useState } from "react";
-import { List, api, useAct, useGet } from "../lib";
+import { useNavigate } from "react-router-dom";
+import { List, ROLE_AR, api, useAct, useGet } from "../lib";
 
-const ROLE_AR: Record<string, string> = { farmer: "مزارع", admin: "مشرف", super_admin: "مشرف أمن" };
 const ST_AR: Record<string, [string, "green" | "red" | "gray"]> = { active: ["نشط", "green"], locked: ["مقفل", "red"], disabled: ["معطّل", "gray"] };
 
 export default function Users() {
+  const nav = useNavigate();
   const [role, setRole] = useState("");
   const [off, setOff] = useState(0);
   const [act, setAct] = useState<{ u: any; kind: "lock" | "unlock" | "disable" | "enable" } | null>(null);
@@ -20,11 +21,11 @@ export default function Users() {
       <Card actions={<><Select aria-label="الدور" className="!w-auto !py-1.5" value={role} onChange={(e) => { setRole(e.target.value); setOff(0); }}><option value="">كل الأدوار</option>{Object.entries(ROLE_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Button onClick={() => setForm({ full_name: "", email: "", password: "" })}>إنشاء مشرف</Button></>}>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : (<>
-          <Table rows={r.data!.items} rowKey={(u) => u.id} empty="لا يوجد مستخدمون" cols={[
+          <Table rows={r.data!.items} rowKey={(u) => u.id} empty="لا يوجد مستخدمون" onRow={(u) => nav(`/users/${u.id}`)} cols={[
             { header: "الاسم", cell: (u) => u.full_name }, { header: "البريد / الهاتف", cell: (u) => <span dir="ltr">{u.email ?? u.phone ?? "—"}</span> }, { header: "الدور", cell: (u) => ROLE_AR[u.role] },
             { header: "الحالة", cell: (u) => <Badge tone={ST_AR[u.status][1]}>{ST_AR[u.status][0]}{u.locked_until ? " (مؤقت)" : ""}</Badge> }, { header: "MFA", cell: (u) => (u.mfa_enabled ? "✓" : "—") },
             { header: "آخر دخول", cell: (u) => ago(u.last_login_at) },
-            { header: "", cell: (u) => u.role === "super_admin" ? null : (<div className="flex gap-1.5">
+            { header: "", cell: (u) => u.role === "super_admin" ? null : (<div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
               {u.status === "active" ? <Button variant="outline" onClick={() => setAct({ u, kind: "lock" })}>قفل</Button> : u.status === "locked" ? <Button variant="outline" onClick={() => setAct({ u, kind: "unlock" })}>فتح</Button> : null}
               {u.role === "admin" && (u.status === "disabled" ? <Button variant="outline" onClick={() => setAct({ u, kind: "enable" })}>تفعيل</Button> : <Button variant="ghost" onClick={() => setAct({ u, kind: "disable" })}>تعطيل</Button>)}</div>) }]} />
           <Pager total={r.data!.total} limit={25} offset={off} onChange={setOff} /></>)}

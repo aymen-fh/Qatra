@@ -5,7 +5,7 @@
  * The ML models live in the Python `ids-sensor` service (step 8): plug it in with `setClassifier`; without it signatures + rules still work.
  */
 import type { FastifyInstance } from "fastify";
-import { Alert, BlockedIP, CaseTimeline, Farm, IdsDetection, IrrigationLine, LoginAttempt, Notification, ResponseAction, SecurityCase, SecurityEvent, Session, User, ApiRequestLog } from "../models/index.js";
+import { Alert, BlockedIP, CaseTimeline, Device, Farm, IdsDetection, IrrigationLine, LoginAttempt, Notification, ResponseAction, SecurityCase, SecurityEvent, Session, User, ApiRequestLog } from "../models/index.js";
 import { DEFAULTS, loadSettings, type Settings } from "../security/settings.js";
 import { sendPush } from "../services/push.js";
 import { ATTACK_AR, SEVERITY, SEV_ORDER } from "./labels.js";
@@ -193,9 +193,12 @@ export class SecurityEngine {
       }
     }
     const now = new Date();
+    // when the attack really began: the first refused request from this address in the last 30 min (gives MTTD a meaning; the detection itself is `detected_at`)
+    const start = det.src_ip ? (await ApiRequestLog.findOne({ ip: det.src_ip, status: { $gte: 400 }, created_at: { $gte: new Date(now.getTime() - 30 * 60_000) } }).sort({ created_at: 1 }))?.created_at : null;
+    const first = start && start < now ? start : now;
     for (let i = 0; i < 5; i++) {
       try {
-        const c = await SecurityCase.create({ case_number: await this.nextCaseNumber(), title, attack_type: det.label, severity: det.severity, status: "open", detected_at: now, first_seen_at: now, last_seen_at: now,
+        const c = await SecurityCase.create({ case_number: await this.nextCaseNumber(), title, attack_type: det.label, severity: det.severity, status: "open", detected_at: now, first_seen_at: first, last_seen_at: now,
           src_ips: det.src_ip ? [det.src_ip] : [], target_kind: det.target_kind, target_ref: det.target_ref, ai_confidence: det.confidence });
         return { c, isNew: true };
       } catch (e) { if ((e as { code?: number }).code !== 11000) throw e; }
@@ -206,7 +209,8 @@ export class SecurityEngine {
   private async playbook(det: Doc, o: { user_id?: string | null; device_id?: string | null; line_id?: string | null }): Promise<Doc> {
     const label = det.label, ip: string | undefined = det.src_ip;
     const title = ATTACK_AR[label] ?? label;
-    const { c, isNew } = await this.caseFor(det, title + (ip ? ` من ${ip}` : "") + (det.target_ref && !["endpoint", "account"].includes(det.target_kind) ? ` على ${det.target_ref}` : ""));
+    const dev = det.target_kind === "device" && det.target_ref ? (await Device.findById(det.target_ref).catch(() => null))?.mqtt_client_id : null;   // a readable name instead of the device id
+    const { c, isNew } = await this.caseFor(det, title + (ip ? ` من ${ip}` : "") + (det.target_ref && !["endpoint", "account"].includes(det.target_kind) ? ` على ${dev ?? det.target_ref}` : ""));
     det.case_id = c.id;
     await CaseTimeline.create({ case_id: c.id, kind: "detection", description: `${det.detector}: ${label} (ثقة ${det.confidence.toFixed(2)})`, ref_table: "ids_detections", ref_id: det.id });
     const acts: Doc[] = [];

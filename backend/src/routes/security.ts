@@ -64,6 +64,15 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
     const pid = (req: { params: unknown }) => (req.params as { id: string }).id;
     const me = (req: { principal?: { user: Doc } }) => req.principal!.user;
     const found = (x: Doc): Doc => { if (!x) throw new HttpError(404, "not_found"); return x; };
+    /** id -> display name, so the UI never has to show a raw user id. */
+    const names = async (ids: (string | null | undefined)[]): Promise<Record<string, string>> => {
+      const list = [...new Set(ids.filter((x): x is string => !!x))];
+      return Object.fromEntries((list.length ? await User.find({ _id: { $in: list } }).select("full_name") : []).map((u) => [u.id, u.full_name]));
+    };
+    const caseNumbers = async (ids: (string | null | undefined)[]): Promise<Record<string, string>> => {
+      const list = [...new Set(ids.filter((x): x is string => !!x))];
+      return Object.fromEntries((list.length ? await SecurityCase.find({ _id: { $in: list } }).select("case_number") : []).map((c) => [c.id, c.case_number]));
+    };
     const pick = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
 
     // ---------------------------------------------------------------- overview
@@ -85,20 +94,87 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
         ids_models: { http: app.models.http?.version ?? null, flow: app.models.flow?.version ?? null } };
     });
 
+    /** Detections and failed logins per bucket (hour for 24h, local day otherwise). Empty buckets are returned as zeros so the chart has no gaps. */
+    sec.get("/trends", async (req) => {
+      const { range } = parse(z.object({ range: z.enum(["24h", "7d", "30d"]).default("7d") }), req.query);
+      const hourly = range === "24h", step = hourly ? 3_600_000 : 86_400_000, n = hourly ? 24 : range === "7d" ? 7 : 30;
+      const LOCAL = 2 * 3_600_000, len = hourly ? 13 : 10;   // Africa/Tripoli is UTC+2 all year
+      const key = (t: number) => new Date(t + LOCAL).toISOString().slice(0, len);
+      const keys = Array.from({ length: n }, (_, i) => key(Date.now() - (n - 1 - i) * step));
+      const since = new Date(Date.parse(hourly ? `${keys[0]}:00:00Z` : `${keys[0]}T00:00:00Z`) - LOCAL);
+      const bucket = { $dateToString: { date: "$created_at", format: hourly ? "%Y-%m-%dT%H" : "%Y-%m-%d", timezone: "+02:00" } };
+      const [det, failed] = await Promise.all([
+        IdsDetection.aggregate([{ $match: { created_at: { $gte: since }, "features.false_positive": { $ne: true } } }, { $group: { _id: { b: bucket, s: "$severity", l: "$label" }, n: { $sum: 1 } } }]),
+        LoginAttempt.aggregate([{ $match: { created_at: { $gte: since }, success: false } }, { $group: { _id: bucket, n: { $sum: 1 } } }])]);
+      const points = new Map(keys.map((t) => [t, { t, total: 0, failed_logins: 0, info: 0, low: 0, medium: 0, high: 0, critical: 0 } as Record<string, number | string>]));
+      const by_label: Record<string, number> = {};
+      for (const d of det) {
+        const p = points.get(d._id.b);
+        if (!p) continue;
+        p.total = Number(p.total) + d.n; p[d._id.s] = Number(p[d._id.s]) + d.n;
+        by_label[d._id.l] = (by_label[d._id.l] ?? 0) + d.n;
+      }
+      for (const f of failed) { const p = points.get(f._id); if (p) p.failed_logins = f.n; }
+      return { range, points: [...points.values()], by_label };
+    });
+    /** Protection checklist: every item is computed from live data, nothing is self-declared. */
+    sec.get("/posture", async () => {
+      await eng.ensureLoaded();
+      const [supers, admins, adminsMfa, waiting, unassigned, pentest] = await Promise.all([
+        User.find({ role: "super_admin", deleted_at: { $exists: false }, status: "active" }).select("mfa_enabled"), User.countDocuments({ role: "admin", status: "active", deleted_at: { $exists: false } }),
+        User.countDocuments({ role: "admin", status: "active", mfa_enabled: true, deleted_at: { $exists: false } }), Device.countDocuments({ trust_status: { $in: ["pending", "quarantined"] } }),
+        SecurityCase.countDocuments({ severity: { $in: ["high", "critical"] }, status: { $in: ["open", "investigating", "contained"] }, assigned_to: null }), PentestReport.find().select("findings")]);
+      const books = Object.keys(DEFAULTS).filter((k) => k.startsWith("playbook.")), off = books.filter((k) => !eng.cfg(k)).length;
+      const weak = pentest.flatMap((r) => r.findings ?? []).filter((f: Doc) => ["high", "critical"].includes(f.severity) && ["open", "in_progress"].includes(f.status)).length;
+      const checks = [
+        { key: "super_admin_mfa", ok: supers.length > 0 && supers.every((u) => u.mfa_enabled), value: supers.filter((u) => u.mfa_enabled).length, of: supers.length },
+        { key: "admin_mfa", ok: adminsMfa === admins, value: adminsMfa, of: admins },
+        { key: "playbooks", ok: off === 0, value: books.length - off, of: books.length },
+        { key: "ids_models", ok: !!app.models.http && !!app.models.flow, value: [app.models.http, app.models.flow].filter(Boolean).length, of: 2 },
+        { key: "devices", ok: waiting === 0, value: waiting, of: null },
+        { key: "unassigned_cases", ok: unassigned === 0, value: unassigned, of: null },
+        { key: "pentest_findings", ok: weak === 0, value: weak, of: null },
+      ];
+      return { score: Math.round((checks.filter((c) => c.ok).length / checks.length) * 100), checks };
+    });
+
     // ---------------------------------------------------------------- events & detections
     sec.get("/events", async (req) => {
       const q = parse(z.object({ source: z.string().optional(), severity: z.string().optional(), event_type: z.string().optional(), src_ip: z.string().optional() }), req.query), pg = parse(Page, req.query);
       const cond = pick(q);
       const [total, rows] = await Promise.all([SecurityEvent.countDocuments(cond), SecurityEvent.find(cond).sort({ created_at: -1, _id: -1 }).skip(pg.offset).limit(pg.limit)]);
-      return { total, items: rows.map(eventJson) };
+      const who = await names(rows.map((e) => e.user_id));
+      return { total, items: rows.map((e) => ({ ...eventJson(e), user_name: who[e.user_id] ?? null })) };
+    });
+    /** Raw API request log (14-day retention). Bodies are never stored here. */
+    sec.get("/requests", async (req) => {
+      const q = parse(z.object({ ip: z.string().max(64).optional(), method: z.string().max(10).optional(), path: z.string().max(200).optional(), status: z.enum(["2xx", "3xx", "4xx", "5xx"]).optional() }), req.query), pg = parse(Page, req.query);
+      const cond: Record<string, unknown> = pick({ ip: q.ip, method: q.method });
+      if (q.path) cond.path = { $regex: esc(q.path), $options: "i" };
+      if (q.status) { const h = Number(q.status[0]) * 100; cond.status = { $gte: h, $lt: h + 100 }; }
+      const [total, rows] = await Promise.all([ApiRequestLog.countDocuments(cond), ApiRequestLog.find(cond).sort({ created_at: -1 }).skip(pg.offset).limit(pg.limit)]);
+      return { total, items: rows.map((r) => ({ id: r.id, ip: r.ip, user_id: r.user_id ?? null, method: r.method, path: r.path, query: r.query ?? null, status: r.status, latency_ms: r.latency_ms, user_agent: r.user_agent ?? null, created_at: r.created_at })) };
+    });
+    /** Everything known about one source address, for triage. */
+    sec.get("/ip/:id", async (req) => {
+      const ip = ip4(pid(req));
+      await eng.ensureLoaded();
+      const [block, det, detections, cases, logins, failed, reqs, last, first, events] = await Promise.all([BlockedIP.findOne({ ip }), IdsDetection.countDocuments({ src_ip: ip }), IdsDetection.find({ src_ip: ip }).sort({ created_at: -1 }).limit(20),
+        SecurityCase.find({ src_ips: ip }).sort({ last_seen_at: -1 }).limit(20), LoginAttempt.find({ ip }).sort({ created_at: -1 }).limit(20), LoginAttempt.countDocuments({ ip, success: false }),
+        ApiRequestLog.countDocuments({ ip }), ApiRequestLog.find({ ip }).sort({ created_at: -1 }).limit(20), ApiRequestLog.findOne({ ip }).sort({ created_at: 1 }), SecurityEvent.countDocuments({ src_ip: ip })]);
+      const active = block && (!block.expires_at || block.expires_at > new Date());
+      return { ip, protected: isProtectedIp(ip, eng.cfg("admin_ip_allowlist")), is_you: req.ip === ip, blocked: active ? { reason: block.reason, expires_at: block.expires_at ?? null, scope: block.scope, automatic: !block.blocked_by } : null,
+        counts: { detections: det, cases: cases.length, failed_logins: failed, requests: reqs, events }, first_seen_at: first?.created_at ?? null, last_seen_at: last[0]?.created_at ?? detections[0]?.created_at ?? null,
+        detections: detections.map(detJson), cases: cases.map(caseJson), logins: logins.map((r) => ({ id: r.id, email_tried: r.email_tried, success: r.success, failure_reason: r.failure_reason ?? null, created_at: r.created_at })),
+        requests: last.map((r) => ({ id: r.id, method: r.method, path: r.path, status: r.status, user_agent: r.user_agent ?? null, created_at: r.created_at })) };
     });
     sec.get("/detections", async (req) => {
       const q = parse(z.object({ label: z.string().optional(), detector: z.string().optional(), src_ip: z.string().optional(), min_confidence: z.coerce.number().min(0).max(1).optional(), include_false_positives: z.stringbool().default(false) }), req.query), pg = parse(Page, req.query);
       const cond: Record<string, unknown> = pick({ label: q.label, detector: q.detector, src_ip: q.src_ip });
       if (q.min_confidence != null) cond.confidence = { $gte: q.min_confidence };
-      let rows = await IdsDetection.find(cond).sort({ created_at: -1 }).limit(500);
-      if (!q.include_false_positives) rows = rows.filter((d) => !d.features?.false_positive);
-      return { total: rows.length, items: rows.slice(pg.offset, pg.offset + pg.limit).map(detJson) };
+      if (!q.include_false_positives) cond["features.false_positive"] = { $ne: true };
+      const [total, rows] = await Promise.all([IdsDetection.countDocuments(cond), IdsDetection.find(cond).sort({ created_at: -1 }).skip(pg.offset).limit(pg.limit)]);
+      return { total, items: rows.map(detJson) };
     });
     sec.get("/detections/:id", async (req) => detJson(found(await IdsDetection.findById(pid(req)))));
     sec.post("/detections/:id/false-positive", async (req, reply) => {
@@ -120,15 +196,20 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
     // ---------------------------------------------------------------- cases
     const caseOr404 = async (id: string) => found(await SecurityCase.findById(id));
     sec.get("/cases", async (req) => {
-      const q = parse(z.object({ status: z.string().optional(), severity: z.string().optional(), attack_type: z.string().optional() }), req.query), pg = parse(Page, req.query);
-      const cond = pick(q);
+      const q = parse(z.object({ status: z.string().optional(), severity: z.string().optional(), attack_type: z.string().optional(), q: z.string().max(100).optional(), assigned: z.enum(["me", "none"]).optional() }), req.query), pg = parse(Page, req.query);
+      const cond: Record<string, unknown> = pick({ status: q.status, severity: q.severity, attack_type: q.attack_type });
+      if (q.q) cond.$or = ["case_number", "title", "src_ips"].map((f) => ({ [f]: { $regex: esc(q.q!), $options: "i" } }));
+      if (q.assigned) cond.assigned_to = q.assigned === "me" ? me(req).id : null;
       const [total, rows] = await Promise.all([SecurityCase.countDocuments(cond), SecurityCase.find(cond).sort({ detected_at: -1 }).skip(pg.offset).limit(pg.limit)]);
-      return { total, items: rows.map(caseJson) };
+      const who = await names(rows.map((c) => c.assigned_to));
+      return { total, items: rows.map((c) => ({ ...caseJson(c), assigned_name: who[c.assigned_to] ?? null })) };
     });
     sec.get("/cases/:id", async (req) => {
       const c = await caseOr404(pid(req));
       const [dets, acts, tl] = await Promise.all([IdsDetection.find({ case_id: c.id }).sort({ created_at: 1 }), ResponseAction.find({ case_id: c.id }).sort({ executed_at: 1 }), CaseTimeline.find({ case_id: c.id }).sort({ ts: 1 })]);
-      return { ...caseJson(c), detections: dets.map(detJson), actions: acts.map(actionJson),
+      const targets = c.target_kind === "account" ? [c.target_ref] : [];
+      const who = await names([...acts.map((a) => a.executed_by), ...tl.map((t) => t.actor_id), ...dets.filter((d) => d.target_kind === "account").map((d) => d.target_ref), ...acts.map((a) => a.params?.user_id), ...targets]);
+      return { ...caseJson(c), target_name: who[c.target_ref] ?? null, names: who, detections: dets.map(detJson), actions: acts.map(actionJson),
         timeline: tl.map((t) => ({ id: t.id, ts: t.ts, kind: t.kind, description: t.description, ref_table: t.ref_table ?? null, ref_id: t.ref_id ?? null, actor_id: t.actor_id ?? null })) };
     });
     sec.get("/cases/:id/timeline", async (req) => {
@@ -186,6 +267,13 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
       await CaseTimeline.create({ case_id: c.id, kind: "action", description: `يدوي: ${ra.action} (${ra.status}) ${ra.result ?? ""}`, ref_table: "response_actions", ref_id: ra.id, actor_id: uid });
       if (ra.status === "failed") throw new HttpError(409, ra.result ?? "action_failed");
       return reply.code(201).send(actionJson(ra));
+    });
+    sec.get("/actions", async (req) => {
+      const q = parse(z.object({ action: z.string().optional(), status: z.string().optional(), automatic: z.stringbool().optional() }), req.query), pg = parse(Page, req.query);
+      const cond = { ...pick({ action: q.action, status: q.status }), ...(q.automatic === undefined ? {} : { automatic: q.automatic }) };
+      const [total, rows] = await Promise.all([ResponseAction.countDocuments(cond), ResponseAction.find(cond).sort({ executed_at: -1 }).skip(pg.offset).limit(pg.limit)]);
+      const [who, nums] = await Promise.all([names(rows.flatMap((a) => [a.executed_by, a.params?.user_id])), caseNumbers(rows.map((a) => a.case_id))]);
+      return { total, items: rows.map((a) => ({ ...actionJson(a), case_number: nums[a.case_id] ?? null, executed_by_name: who[a.executed_by] ?? null, target: a.params?.ip ?? who[a.params?.user_id] ?? a.params?.device_id ?? a.params?.line_id ?? null })) };
     });
     sec.post("/actions/:id/revert", async (req) => {
       const ra = found(await ResponseAction.findById(pid(req)));
@@ -246,6 +334,32 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
       const u = await User.create({ full_name: b.full_name, email, role: "admin", password_hash: await hashPassword(b.password), created_by: me(req).id });   // this route only creates admins, never a super_admin
       return reply.code(201).send({ id: u.id, email: u.email, role: u.role });
     });
+    /** One account for investigation: sessions, login attempts, cases that target it. Never returns credentials. */
+    sec.get("/users/:id", async (req) => {
+      const u = await target(pid(req));
+      const [sessions, attempts, cases, creator] = await Promise.all([Session.find({ user_id: u.id, revoked_at: { $exists: false }, expires_at: { $gt: new Date() } }).sort({ created_at: -1 }).limit(50),
+        LoginAttempt.find({ $or: [{ user_id: u.id }, ...[u.email, u.phone].filter(Boolean).map((x) => ({ email_tried: x }))] }).sort({ created_at: -1 }).limit(30), SecurityCase.find({ target_kind: "account", target_ref: u.id }).sort({ detected_at: -1 }).limit(20), names([u.created_by])]);
+      return { id: u.id, full_name: u.full_name, email: u.email ?? null, phone: u.phone ?? null, role: u.role, status: u.status, mfa_enabled: u.mfa_enabled, locked_until: u.locked_until ?? null, last_login_at: u.last_login_at ?? null,
+        last_login_ip: u.last_login_ip ?? null, failed_login_count: u.failed_login_count, password_changed_at: u.password_changed_at ?? null, created_at: u.created_at, created_by_name: creator[u.created_by] ?? null,
+        sessions: sessions.map((s) => ({ id: s.id, ip: s.ip ?? null, user_agent: s.user_agent ?? null, created_at: s.created_at, expires_at: s.expires_at })),
+        attempts: attempts.map((r) => ({ id: r.id, ip: r.ip, success: r.success, failure_reason: r.failure_reason ?? null, created_at: r.created_at })), cases: cases.map(caseJson) };
+    });
+    sec.post("/users/:id/revoke-sessions", async (req, reply) => {
+      const u = await target(pid(req));
+      if (u.id === me(req).id) throw new HttpError(409, "use_logout_for_own_sessions");
+      await authSvc(req).revokeUserSessions(u.id, "admin");
+      return reply.code(204).send();
+    });
+    /** Forced reset: the old password stops working at once, every session ends, and a one-time-displayed temporary password is returned. Not for super admins (they use change password). */
+    sec.post("/users/:id/force-password-reset", async (req, reply) => {
+      const u = await target(pid(req));
+      if (u.role === "super_admin") throw new HttpError(409, "cannot_reset_super_admin");
+      const temp = `Qt1-${newOpaqueToken().replace(/[^A-Za-z0-9]/g, "").slice(0, 14)}`;
+      u.password_hash = await hashPassword(temp); u.password_changed_at = new Date(); u.failed_login_count = 0;
+      await u.save();
+      await authSvc(req).revokeUserSessions(u.id, "password_change");
+      return reply.code(201).header("cache-control", "no-store").send({ temporary_password: temp, login: u.email ?? u.phone });
+    });
     const target = async (id: string) => { const u = await User.findById(id); if (!u || u.deleted_at) throw new HttpError(404, "not_found"); return u; };
     sec.post("/users/:id/lock", async (req, reply) => {
       const u = await target(pid(req));
@@ -268,13 +382,27 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
       u.status = "active"; u.failed_login_count = 0; u.locked_until = undefined; await u.save();
       return reply.code(204).send();
     });
-    sec.get("/audit-logs", async (req) => {
-      const q = parse(z.object({ q: z.string().max(100).optional(), actor_id: z.string().optional() }), req.query), pg = parse(Page, req.query);
+    const AuditQ = z.object({ q: z.string().max(100).optional(), actor_id: z.string().optional(), role: z.string().max(20).optional() });
+    const auditCond = (query: unknown) => {
+      const q = parse(AuditQ, query);
       const cond: Record<string, unknown> = {};
       if (q.q) cond.$or = ["action", "entity", "entity_id"].map((f) => ({ [f]: { $regex: esc(q.q!), $options: "i" } }));
       if (q.actor_id) cond.actor_id = q.actor_id;
+      if (q.role) cond.actor_role = q.role;
+      return cond;
+    };
+    sec.get("/audit-logs/export", async (req, reply) => {
+      const rows = await AuditLog.find(auditCond(req.query)).sort({ seq: -1 }).limit(10_000), who = await names(rows.map((a) => a.actor_id));
+      const safe = (v: unknown) => { const t = String(v ?? ""); return /^[=+\-@\t]/.test(t) ? `'${t}` : t; };   // no spreadsheet formula injection
+      return reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", 'attachment; filename="audit_log.csv"')
+        .send("\ufeff" + csvOf([["seq", "ts", "actor", "role", "action", "entity", "entity_id", "ip", "prev_hash", "hash"], ...rows.map((a) => [a.seq, a.ts.toISOString(), who[a.actor_id] ?? a.actor_id, a.actor_role, a.action, a.entity, a.entity_id, a.ip, a.prev_hash, a.hash].map(safe))]));
+    });
+    sec.get("/audit-logs", async (req) => {
+      const cond = auditCond(req.query), pg = parse(Page, req.query);
       const [total, rows] = await Promise.all([AuditLog.countDocuments(cond), AuditLog.find(cond).sort({ seq: -1 }).skip(pg.offset).limit(pg.limit)]);
-      return { total, items: rows.map((a) => ({ id: a.seq, ts: a.ts, actor_id: a.actor_id ?? null, actor_role: a.actor_role ?? null, action: a.action, entity: a.entity, entity_id: a.entity_id ?? null, ip: a.ip ?? null, hash: a.hash })) };
+      const who = await names(rows.map((a) => a.actor_id));
+      return { total, items: rows.map((a) => ({ id: a.seq, ts: a.ts, actor_id: a.actor_id ?? null, actor_role: a.actor_role ?? null, action: a.action, entity: a.entity, entity_id: a.entity_id ?? null, ip: a.ip ?? null, hash: a.hash,
+        actor_name: who[a.actor_id] ?? null, prev_hash: a.prev_hash ?? null, before: a.before ?? null, after: a.after ?? null, user_agent: a.user_agent ?? null })) };
     });
     sec.get("/audit-logs/verify-chain", async () => verifyAuditChain());
     sec.get("/login-attempts", async (req) => {
@@ -398,6 +526,22 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
     const evOr404 = async (id: string) => found(await Evidence.findById(id));
     sec.get("/cases/:id/evidence", async (req) => { await caseOr404(pid(req)); return { items: (await Evidence.find({ case_id: pid(req) }).sort({ evidence_number: 1 })).map(evJson) }; });
     sec.post("/cases/:id/evidence/collect", async (req, reply) => reply.code(201).send(await vault.collectCase(await caseOr404(pid(req)), me(req).id)));   // adds new sealed items, never replaces earlier ones
+    sec.get("/evidence", async (req) => {
+      const q = parse(z.object({ kind: z.string().optional(), q: z.string().max(100).optional() }), req.query), pg = parse(Page, req.query);
+      const cond: Record<string, unknown> = pick({ kind: q.kind });
+      if (q.q) cond.$or = ["evidence_number", "description", "sha256_plain"].map((f) => ({ [f]: { $regex: esc(q.q!), $options: "i" } }));
+      const [total, rows, sum] = await Promise.all([Evidence.countDocuments(cond), Evidence.find(cond).sort({ created_at: -1, evidence_number: -1 }).skip(pg.offset).limit(pg.limit), Evidence.aggregate([{ $group: { _id: null, bytes: { $sum: "$size_bytes" }, n: { $sum: 1 } } }])]);
+      const last = new Map((await ChainOfCustody.aggregate([{ $match: { evidence_id: { $in: rows.map((e) => e.id) }, action: "verified" } }, { $sort: { seq: 1 } }, { $group: { _id: "$evidence_id", ok: { $last: "$integrity_ok" }, ts: { $last: "$ts" } } }])).map((v) => [String(v._id), v]));
+      const nums = await caseNumbers(rows.map((e) => e.case_id));
+      return { total, total_items: sum[0]?.n ?? 0, total_bytes: sum[0]?.bytes ?? 0, items: rows.map((e) => ({ ...evJson(e), case_number: nums[e.case_id] ?? null, last_verified_at: last.get(e.id)?.ts ?? null, last_verified_ok: last.get(e.id)?.ok ?? null })) };
+    });
+    /** Re-hashes and authenticates every item; each check is written to that item's custody chain. */
+    sec.post("/evidence/verify-all", async (req) => {
+      const failed: { evidence_number: string; reason: string | null }[] = [];
+      let checked = 0;
+      for await (const e of Evidence.find().sort({ evidence_number: 1 }).cursor()) { const r = await vault.verify(e, me(req).id, req.ip); checked++; if (!r.integrity_ok) failed.push({ evidence_number: r.evidence_number, reason: r.reason }); }
+      return { checked, failed };
+    });
     sec.get("/evidence/:id", async (req) => { const e = await evOr404(pid(req)); await appendCustody(e.id, "viewed", { actor_id: me(req).id, actor_ip: req.ip, note: "metadata" }); return evJson(e); });
     sec.post("/evidence/:id/verify", async (req) => vault.verify(await evOr404(pid(req)), me(req).id, req.ip));
     /** Decrypts and returns the plaintext. A reason is mandatory and recorded; a failed integrity check refuses the download and is recorded too. */
@@ -416,12 +560,20 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
     });
     sec.get("/evidence/:id/custody", async (req) => {
       await evOr404(pid(req));
-      return { items: (await ChainOfCustody.find({ evidence_id: pid(req) }).sort({ seq: 1 })).map((c) => ({ id: c.id, seq: c.seq, action: c.action, actor_id: c.actor_id ?? null, actor_ip: c.actor_ip ?? null, ts: c.ts,
+      const chain = await ChainOfCustody.find({ evidence_id: pid(req) }).sort({ seq: 1 }), who = await names(chain.map((c) => c.actor_id));
+      return { items: chain.map((c) => ({ id: c.id, actor_name: who[c.actor_id] ?? null, seq: c.seq, action: c.action, actor_id: c.actor_id ?? null, actor_ip: c.actor_ip ?? null, ts: c.ts,
         sha256_observed: c.sha256_observed ?? null, integrity_ok: c.integrity_ok ?? null, note: c.note ?? null, prev_entry_hash: c.prev_entry_hash ?? null, entry_hash: c.entry_hash })) };
     });
     sec.get("/custody/verify-chain", async () => verifyCustodyChain());
     sec.post("/cases/:id/report", async (req, reply) => reply.code(201).send(repJson(await generateReport(vault, await caseOr404(pid(req)), me(req).id, req.ip), true)));
     sec.get("/cases/:id/reports", async (req) => { await caseOr404(pid(req)); return { items: (await ForensicReport.find({ case_id: pid(req) }).sort({ version: -1 })).map((r) => repJson(r)) }; });
+    sec.get("/reports", async (req) => {
+      const pg = parse(Page, req.query);
+      const [total, rows] = await Promise.all([ForensicReport.countDocuments(), ForensicReport.find().sort({ created_at: -1 }).skip(pg.offset).limit(pg.limit)]);
+      const [who, cases] = await Promise.all([names(rows.map((r) => r.generated_by)), SecurityCase.find({ _id: { $in: rows.map((r) => r.case_id) } })]);
+      const byId = new Map(cases.map((c) => [c.id, c]));
+      return { total, items: rows.map((r) => ({ ...repJson(r), generated_by_name: who[r.generated_by] ?? null, case_number: byId.get(r.case_id)?.case_number ?? null, case_title: byId.get(r.case_id)?.title ?? null })) };
+    });
     sec.get("/reports/:id", async (req) => repJson(found(await ForensicReport.findById(pid(req))), true));
     sec.get("/reports/:id/pdf", async (req, reply) => {
       const r = found(await ForensicReport.findById(pid(req)));
@@ -431,6 +583,5 @@ export default async function securityRoutes(app: FastifyInstance): Promise<void
       if (!ok) throw new HttpError(409, "integrity_failure");
       return reply.header("content-type", "application/pdf").header("content-disposition", `attachment; filename="${basename(r.file_path)}"`).header("x-report-sha256", r.sha256).send(createReadStream(r.file_path));
     });
-    void ApiRequestLog;
   }, { prefix: "/security" });
 }

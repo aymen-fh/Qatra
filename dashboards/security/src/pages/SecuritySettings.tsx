@@ -7,6 +7,21 @@ const NUM_LABELS: Record<string, string> = { http_min_confidence: "أدنى ثق
   sensor_jump_temp: "قفزة الحرارة المسموحة (°م)", sensor_jump_humidity: "قفزة الرطوبة الجوية (%)", sensor_jump_window_s: "نافذة القفزة (ثانية)", lock_minutes: "مدة قفل الحساب (دقيقة)",
   block_hours_brute_force: "حجب التخمين (ساعة)", block_hours_injection: "حجب الحقن (ساعة)", block_hours_scan: "حجب مسح المنافذ (ساعة)", block_hours_dos: "حجب DoS (ساعة)", rate_limit_minutes: "مدة تقييد المعدل (دقيقة)" };
 
+function ChangePassword() {
+  const [f, setF] = useState({ cur: "", next: "", again: "" });
+  const save = useAct(() => api.post("/auth/password/change", { current_password: f.cur, new_password: f.next }), { ok: "تغيّرت كلمة المرور وأُلغيت جلساتك الأخرى", onDone: () => setF({ cur: "", next: "", again: "" }) });
+  const mismatch = !!f.again && f.again !== f.next;
+  return (
+    <Card title="كلمة مرورك">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="الحالية"><Input dir="ltr" type="password" autoComplete="current-password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} /></Field>
+        <Field label="الجديدة" hint="12 حرفاً على الأقل مع حروف كبيرة وصغيرة وأرقام"><Input dir="ltr" type="password" autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></Field>
+        <Field label="تأكيد الجديدة" error={mismatch ? "غير متطابقة" : null}><Input dir="ltr" type="password" autoComplete="new-password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} /></Field></div>
+      <Button className="mt-3" variant="outline" disabled={!f.cur || !f.next || f.next !== f.again || save.isPending} onClick={() => save.mutate()}>تغيير كلمة المرور</Button>
+    </Card>
+  );
+}
+
 export default function SecuritySettings() {
   const r = useGet<{ settings: Record<string, any>; defaults: Record<string, any> }>([], "/security/settings");
   const [v, setV] = useState<Record<string, any>>({});
@@ -36,6 +51,7 @@ export default function SecuritySettings() {
       <Card title="قائمة IP المسموحة للإدارة" actions={<Badge>لا تُحجب تلقائياً أبداً</Badge>}>
         <textarea aria-label="قائمة IP" className="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-sm dark:border-slate-700 dark:bg-slate-950" dir="ltr" rows={4} placeholder="عنوان في كل سطر" value={allow} onChange={(e) => setAllow(e.target.value)} /></Card>
       <Card title="المصادقة الثنائية"><p className="text-sm">المصادقة الثنائية (TOTP) <b>إلزامية</b> لمشرف الأمن ولا يمكن تعطيلها من الواجهة.</p></Card>
+      <ChangePassword />
     </div>
   );
 }

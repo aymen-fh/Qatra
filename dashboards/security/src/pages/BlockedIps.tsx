@@ -1,6 +1,7 @@
 import { Badge, Button, Card, Confirm, ErrorState, Field, Input, Modal, Num, Select, Spinner, Table, fmtDateTime } from "@qatra/ui";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Ip } from "../parts";
 import { api, useAct, useGet } from "../lib";
 
 export default function BlockedIps() {
@@ -19,7 +20,7 @@ export default function BlockedIps() {
       <Card actions={<Button onClick={() => setAdd(true)}>حجب عنوان</Button>}>
         {r.isLoading ? <Spinner /> : r.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => r.refetch()} /> : (
           <Table rows={r.data!.items} rowKey={(b) => b.ip} empty="لا توجد عناوين محجوبة" cols={[
-            { header: "العنوان", cell: (b) => <Num>{b.ip}</Num> }, { header: "السبب", cell: (b) => b.reason }, { header: "النوع", cell: (b) => <Badge tone={b.automatic ? "amber" : "blue"}>{b.automatic ? "تلقائي" : "يدوي"}</Badge> },
+            { header: "العنوان", cell: (b) => <Ip ip={b.ip} /> }, { header: "السبب", cell: (b) => b.reason }, { header: "النوع", cell: (b) => <Badge tone={b.automatic ? "amber" : "blue"}>{b.automatic ? "تلقائي" : "يدوي"}</Badge> },
             { header: "النطاق", cell: (b) => ({ cloud: "السحابة", edge: "البوابة", both: "الاثنان" } as any)[b.scope] }, { header: "ينتهي", cell: (b) => (b.expires_at ? fmtDateTime(b.expires_at) : "دائم") },
             { header: "القضية", cell: (b) => (b.case_id ? <Link className="text-brand-600" to={`/cases/${b.case_id}`}>فتح</Link> : "—") }, { header: "", cell: (b) => <Button variant="outline" onClick={() => setRm(b.ip)}>فك الحجب</Button> }]} />)}
       </Card>

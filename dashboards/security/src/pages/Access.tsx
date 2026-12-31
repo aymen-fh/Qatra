@@ -1,8 +1,9 @@
-import { Badge, Button, Card, Confirm, ErrorState, Num, Pager, Spinner, Table, ago, fmtDateTime } from "@qatra/ui";
+import { Button, Card, Confirm, ErrorState, Num, Pager, Spinner, Table, ago, fmtDateTime } from "@qatra/ui";
 import { useState } from "react";
-import { List, api, useAct, useGet } from "../lib";
+import { List, ROLE_AR, api, useAct, useGet } from "../lib";
+import { Link } from "react-router-dom";
+import { Ip, LoginResult } from "../parts";
 
-const FAIL_AR: Record<string, string> = { bad_password: "كلمة مرور خاطئة", unknown_user: "حساب غير موجود", locked: "الحساب مقفل", status_locked: "الحساب مقفل", status_disabled: "الحساب معطّل", mfa_invalid: "رمز تحقق خاطئ" };
 
 export default function Access() {
   const [off, setOff] = useState(0);
@@ -18,15 +19,15 @@ export default function Access() {
       <Card title="محاولات تسجيل الدخول" actions={<Button variant={failed ? "primary" : "outline"} onClick={() => { setFailed(!failed); setOff(0); }}>{failed ? "الفاشلة فقط" : "الكل"}</Button>}>
         {la.isLoading ? <Spinner /> : la.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => la.refetch()} /> : (<>
           <Table rows={la.data!.items} rowKey={(a) => String(a.id)} empty="لا توجد محاولات" cols={[
-            { header: "البريد / الهاتف", cell: (a) => <span dir="ltr">{a.email_tried}</span> }, { header: "العنوان", cell: (a) => <Num>{a.ip ?? "—"}</Num> },
-            { header: "النتيجة", cell: (a) => (a.failure_reason === "register" ? <Badge tone="blue">حساب جديد من التطبيق</Badge> : a.success ? <Badge tone="green">نجاح</Badge> : <Badge tone="red">{FAIL_AR[a.failure_reason] ?? a.failure_reason ?? "فشل"}</Badge>) }, { header: "الوقت", cell: (a) => ago(a.created_at) }]} />
+            { header: "البريد / الهاتف", cell: (a) => <span dir="ltr">{a.email_tried}</span> }, { header: "العنوان", cell: (a) => <Ip ip={a.ip} /> },
+            { header: "النتيجة", cell: (a) => <LoginResult a={a} /> }, { header: "الوقت", cell: (a) => ago(a.created_at) }]} />
           <Pager total={la.data!.total} limit={20} offset={off} onChange={setOff} /></>)}
       </Card>
       <Card title="الجلسات النشطة">
         {ss.isLoading ? <Spinner /> : ss.isError ? <ErrorState text="تعذّر التحميل." onRetry={() => ss.refetch()} /> : (<>
           <Table rows={ss.data!.items} rowKey={(s) => s.id} empty="لا توجد جلسات" cols={[
-            { header: "المستخدم", cell: (s) => <span dir="ltr">{s.email}</span> }, { header: "الدور", cell: (s) => s.role }, { header: "العنوان", cell: (s) => <Num>{s.ip ?? "—"}</Num> },
-            { header: "بدأت", cell: (s) => fmtDateTime(s.created_at) }, { header: "", cell: (s) => <Button variant="outline" onClick={() => setRev(s)}>إلغاء</Button> }]} />
+            { header: "المستخدم", cell: (s) => <Link className="text-brand-600" to={`/users/${s.user_id}`}><span dir="ltr">{s.email}</span></Link> }, { header: "الدور", cell: (s) => ROLE_AR[s.role] ?? s.role }, { header: "العنوان", cell: (s) => <Ip ip={s.ip} /> },
+            { header: "الجهاز", cell: (s) => <span dir="ltr" className="block max-w-[14rem] truncate text-xs" title={s.user_agent ?? ""}>{s.user_agent || "—"}</span> }, { header: "بدأت", cell: (s) => fmtDateTime(s.created_at) }, { header: "", cell: (s) => <Button variant="outline" onClick={() => setRev(s)}>إلغاء</Button> }]} />
           <Pager total={ss.data!.total} limit={20} offset={offS} onChange={setOffS} /></>)}
       </Card>
       {rev && <Confirm title="إلغاء الجلسة" danger text={<>سيُسجَّل خروج <span dir="ltr">{rev.email}</span> من هذا الجهاز.</>} busy={revoke.isPending} onConfirm={() => revoke.mutate(rev.id)} onClose={() => setRev(null)} />}

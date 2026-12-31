@@ -228,3 +228,78 @@ test("overview exposes the loaded IDS model versions (security dashboard contrac
   expect(r.status).toBe(200);
   expect(r.body.ids_models).toEqual({ http: null, flow: null });
 });
+
+test("trends fill empty buckets and follow the IDS; posture is computed from live data", async () => {
+  await attack();
+  await call(app, { method: "POST", url: "/auth/login", json: { email: "nobody@example.com", password: "bad" }, ip: "198.51.100.4" });
+  for (const [range, n] of [["24h", 24], ["7d", 7], ["30d", 30]] as const) {
+    const t = (await get(`/trends?range=${range}`)).body;
+    expect(t.points).toHaveLength(n);
+    expect(t.points.at(-1).total).toBeGreaterThan(0);
+    expect(t.points.at(-1).high + t.points.at(-1).critical).toBeGreaterThan(0);
+    expect(t.points.at(-1).failed_logins).toBe(1);
+    expect(t.points[0].total).toBe(0);
+    expect(t.by_label.sql_injection).toBe(1);
+  }
+  const p = (await get("/posture")).body, by = (k: string) => p.checks.find((c: any) => c.key === k);
+  expect(by("super_admin_mfa").ok).toBe(true);
+  expect(by("admin_mfa").ok).toBe(false);
+  expect(by("unassigned_cases")).toMatchObject({ ok: false, value: 1 });
+  await send("PUT", "/settings", { values: { "playbook.xss": false } });
+  expect((await get("/posture")).body.checks.find((c: any) => c.key === "playbooks").ok).toBe(false);
+});
+
+test("IP profile joins block, detections, cases, logins and requests; invalid IPs are refused", async () => {
+  await attack();
+  const r = (await get(`/ip/${ATTACKER}`)).body;
+  expect(r.blocked).toMatchObject({ automatic: true });
+  expect(r.counts.detections).toBe(1);
+  expect(r.cases[0].attack_type).toBe("sql_injection");
+  expect(r.requests.some((x: any) => x.path === "/api/v1/farms")).toBe(true);
+  expect((await get("/ip/127.0.0.1")).body).toMatchObject({ protected: true, blocked: null });
+  expect((await get("/ip/not-an-ip")).status).toBe(422);
+});
+
+test("request log: filters work and tokens in the query string are never stored", async () => {
+  await call(app, { method: "GET", url: "/health?token=super.secret.jwt&x=1", ip: "198.51.100.9" });
+  await app.security.drain();
+  const r = (await get("/requests?ip=198.51.100.9&status=2xx")).body;
+  expect(r.total).toBe(1);
+  expect(r.items[0].query).toBe("token=[masked]&x=1");
+  expect((await get("/requests?ip=198.51.100.9&status=5xx")).body.total).toBe(0);
+});
+
+test("evidence vault, reports and response log across cases; verify-all finds a tampered file", async () => {
+  await attack();
+  const c = (await get("/cases?q=QTR-&assigned=none")).body.items[0];
+  await send("POST", `/cases/${c.id}/report`);
+  const v = (await get("/evidence")).body;
+  expect(v.total_items).toBe(v.total);
+  expect(v.items[0].case_number).toBe(c.case_number);
+  expect((await get("/reports")).body.items[0]).toMatchObject({ case_number: c.case_number, version: 1 });
+  expect((await get("/actions?automatic=true")).body.items.find((a: any) => a.action === "block_ip")).toMatchObject({ target: ATTACKER, case_number: c.case_number });
+  expect((await send("POST", "/evidence/verify-all")).body).toEqual({ checked: v.total, failed: [] });
+  const e = await Evidence.findOne();
+  const b = readFileSync(e.storage_path); b[0] = b[0]! ^ 1; writeFileSync(e.storage_path, b);
+  expect((await send("POST", "/evidence/verify-all")).body.failed).toEqual([{ evidence_number: e.evidence_number, reason: "cipher_hash_mismatch" }]);
+  expect((await get(`/evidence?q=${e.evidence_number}`)).body.items[0].last_verified_ok).toBe(false);
+});
+
+test("forced password reset: old password and sessions die, the temporary one works, super admins are exempt", async () => {
+  const s = await login(app, "farmer"), f = await User.findOne({ email: "farmer@example.com" }), root = await User.findOne({ role: "super_admin" });
+  const r = await send("POST", `/users/${f.id}/force-password-reset`);
+  expect(r.status).toBe(201);
+  expect((await call(app, { method: "GET", url: "/auth/me", headers: bearer(s) })).status).toBe(401);
+  await expect(login(app, "farmer")).rejects.toThrow("401");
+  expect((await call(app, { method: "POST", url: "/auth/login", json: { email: "farmer@example.com", password: r.body.temporary_password } })).status).toBe(200);
+  const d = (await get(`/users/${f.id}`)).body;
+  expect(d.sessions).toHaveLength(1);
+  expect(JSON.stringify(d)).not.toMatch(/password_hash|mfa_secret/);
+  expect((await send("POST", `/users/${f.id}/revoke-sessions`)).status).toBe(204);
+  expect((await get(`/users/${f.id}`)).body.sessions).toHaveLength(0);
+  expect((await send("POST", `/users/${root.id}/force-password-reset`)).status).toBe(409);
+  expect((await send("POST", `/users/${root.id}/revoke-sessions`)).status).toBe(409);
+  const csv = await get("/audit-logs/export?role=super_admin");
+  expect(csv.body).toContain("force-password-reset");
+  expect(csv.body).not.toContain(r.body.temporary_password);
+});

@@ -15,7 +15,8 @@
     "models": "tsx --env-file-if-exists=.env src/models-cli.ts",
     "secrets": "tsx src/gen-secrets-cli.ts",
     "seed": "tsx --env-file-if-exists=.env src/seed-cli.ts",
-    "demo": "tsx --env-file-if-exists=.env src/demo-cli.ts"
+    "demo": "tsx --env-file-if-exists=.env src/demo-cli.ts",
+    "demo:security": "tsx --env-file-if-exists=.env src/demo-security-cli.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

@@ -68,7 +68,8 @@ export function buildApp(cfg: Config, deps: AppDeps = {}): FastifyInstance {
   onSecurityEvent((e) => { app.security.spawn(app.security.onEvent(e)); });
   // analysis happens after the response is sent: it never adds latency to the request
   app.addHook("onResponse", async (req, reply) => {
-    const [path, query] = req.url.split("?") as [string, string | undefined];
+    const [path, rawQuery] = req.url.split("?") as [string, string | undefined];
+    const query = rawQuery?.replace(/(^|&)(token|access_token|refresh_token|mfa_token|password|code|secret)=[^&]*/gi, "$1$2=[masked]");   // the WebSocket handshake carries a token: never store it
     if (reply.statusCode === 403 && reply.getHeader("content-type")?.toString().includes("json") && app.security.blocked.has(req.ip)) return;   // already-blocked traffic is not re-analysed
     const principal = (req as { principal?: { user?: { id: string } } }).principal;
     let body: string | null = null;

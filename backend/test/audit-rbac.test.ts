@@ -1,7 +1,7 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import type { FastifyInstance } from "fastify";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { AuditLog } from "../src/models/index.js";
 import { requireRole } from "../src/plugins/auth.js";
 import { recordAudit, verifyAuditChain } from "../src/services/audit.js";
@@ -59,6 +59,7 @@ describe("audit chain", () => {
     await call(app, { method: "POST", url: "/admin/things/" + crypto.randomUUID() + "/lock", headers: bearer(adm), json: {} });
     await call(app, { method: "POST", url: "/admin/things/" + crypto.randomUUID() + "/lock", headers: bearer(farmer), json: {} });   // 403: still audited
     await call(app, { method: "GET", url: "/admin/things", headers: bearer(adm) });                                                // reads are not audited
+    await vi.waitFor(async () => expect(await AuditLog.countDocuments({ action: /^POST/ })).toBe(2));   // written after the reply is sent
     const rows = await AuditLog.find({ action: /^POST/ }).sort({ seq: 1 });
     expect(rows.map((r) => r.action)).toEqual(["POST /api/v1/admin/things/{id}/lock", "POST /api/v1/admin/things/{id}/lock"]);
     expect(rows.map((r) => r.after.status)).toEqual([200, 403]);

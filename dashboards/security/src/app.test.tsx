@@ -5,6 +5,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaseDetail } from "./pages/Cases";
+import Audit from "./pages/Audit";
+import Evidence from "./pages/Evidence";
+import UserDetail from "./pages/UserDetail";
 import Login from "./pages/Login";
 import Devices from "./pages/Devices";
 import SecuritySettings from "./pages/SecuritySettings";
@@ -107,5 +110,48 @@ describe("security dashboard", () => {
     fireEvent.click(screen.getByLabelText("XSS"));
     fireEvent.click(screen.getByRole("button", { name: "حفظ التغييرات" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ values: { "playbook.xss": false } }));
+  });
+});
+
+describe("security dashboard: investigation pages", () => {
+  it("manual action sends only the chosen target, with explicit confirmation", async () => {
+    mockFetch({ "GET /security/cases/c1": () => json(CASE), "GET /security/cases/c1/evidence": () => json({ items: [] }), "GET /security/cases/c1/reports": () => json({ items: [] }),
+      "GET /security/users": () => json({ total: 1, items: [{ id: "u1", full_name: "سالم", email: "s@x.com", role: "farmer" }] }), "POST /security/cases/c1/actions": () => json({ id: "a1" }, 201) });
+    wrap(<Routes><Route path="/cases/:id" element={<CaseDetail />} /></Routes>, "/cases/c1");
+    expect(await screen.findByText(/T1190/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "إجراء يدوي" }));
+    fireEvent.change(screen.getByLabelText("الإجراء"), { target: { value: "revoke_sessions" } });
+    expect(screen.getByRole("button", { name: /^تنفيذ/ })).toBeDisabled();
+    await screen.findByText(/سالم · s@x.com/);
+    fireEvent.change(screen.getByLabelText("الحساب"), { target: { value: "u1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^تنفيذ/ }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/actions") && c.method === "POST")?.body).toEqual({ action: "revoke_sessions", confirm: true, user_id: "u1" }));
+  });
+  it("user page: a forced reset shows the temporary password once; a super admin has no such action", async () => {
+    const U = { id: "u1", full_name: "سالم", email: "s@x.com", role: "farmer", status: "active", mfa_enabled: false, failed_login_count: 0, sessions: [], attempts: [], cases: [] };
+    mockFetch({ "GET /security/users/u1": () => json(U), "GET /security/users/u2": () => json({ ...U, id: "u2", role: "super_admin" }), "POST /security/users/u1/force-password-reset": () => json({ temporary_password: "Qt1-temporary", login: "s@x.com" }, 201) });
+    const page = (id: string) => wrap(<Routes><Route path="/users/:id" element={<UserDetail />} /></Routes>, `/users/${id}`);
+    const v = page("u1");
+    fireEvent.click(await screen.findByRole("button", { name: "إعادة تعيين كلمة المرور" }));
+    fireEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
+    expect(await screen.findByText("Qt1-temporary")).toBeInTheDocument();
+    v.unmount();
+    page("u2");
+    expect(await screen.findByText(/محمي/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "إعادة تعيين كلمة المرور" })).toBeNull();
+  });
+  it("audit: a broken chain names the failing row", async () => {
+    mockFetch({ "GET /security/audit-logs": () => json({ total: 0, items: [] }), "GET /security/audit-logs/verify-chain": () => json({ valid: false, checked: 7, first_bad_seq: 7 }), "GET /security/custody/verify-chain": () => json({ valid: true, checked: 3, first_bad_id: null }) });
+    wrap(<Audit />);
+    fireEvent.click(await screen.findByRole("button", { name: "التحقق من السلاسل" }));
+    expect(await screen.findByText(/مكسورة عند #7/)).toBeInTheDocument();
+  });
+  it("evidence vault: verify-all reports the damaged item", async () => {
+    mockFetch({ "GET /security/evidence": () => json({ total: 1, total_items: 1, total_bytes: 2048, items: [{ ...EV, case_id: "c1", case_number: "QTR-2026-0001" }] }), "POST /security/evidence/verify-all": () => json({ checked: 1, failed: [{ evidence_number: "EV-BAD", reason: "x" }] }), "GET /security/custody/verify-chain": () => json({ valid: true, checked: 2 }) });
+    wrap(<Evidence />);
+    await screen.findByText("QTR-2026-0001");
+    fireEvent.click(await screen.findByRole("button", { name: /فحص سلامة الكل/ }));
+    expect(await screen.findByText("EV-BAD")).toBeInTheDocument();
+    expect(screen.getByText("يوجد تلف")).toBeInTheDocument();
   });
 });

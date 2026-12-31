@@ -25,7 +25,9 @@ make register-models      # optional: hash-register the 3 ML models (demo alread
 make run                  # API on :8000 with a simulated ESP32 (SIMULATE_HARDWARE=true)
 make dev-admin            # http://localhost:5173
 make dev-security         # http://localhost:5174
-make test                 # 107 API tests + dashboard tests
+make demo-security        # optional: demo attacks through the real IDS (cases, evidence, a report)
+make attack-demo          # optional: live attack-shaped requests to localhost, watch the security dashboard
+make test                 # 115 API tests + dashboard tests
 ```
 Seed users: farmer@example.com, admin@example.com, security@example.com. Passwords are random and live only in `backend/.env` (git-ignored). The super admin must enrol TOTP at first login.
 The "skip login" buttons in the dashboards need `.env.development.local` and are temporary (ASSUMPTIONS #68).

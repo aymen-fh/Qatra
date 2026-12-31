@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { FastifyInstance, InjectOptions } from "fastify";
 import { generateSync } from "otplib";
+import { join } from "node:path";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { buildApp } from "../src/app.js";
@@ -35,11 +36,14 @@ export async function syncIndexes(): Promise<void> {
 
 export const EMAIL = { farmer: "farmer@example.com", admin: "admin@example.com", super_admin: "security@example.com" };
 
+/** Tests must never touch the real evidence folder or forensics key. */
+const TMP = () => ({ EVIDENCE_DIR: join(process.cwd(), "test", ".tmp", `ev-${process.pid}-${Date.now()}`), FORENSICS_KEY_PATH: join(process.cwd(), "test", ".tmp", `fk-${process.pid}.b64`) });
+
 export function makeApp(env: Record<string, string> = {}): FastifyInstance {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const jwt = new JWTManager(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), publicKey.export({ type: "spki", format: "pem" }).toString());
   const box = new SecretBox(randomBytes(32).toString("base64"));
-  return buildApp(loadConfig({ NODE_ENV: "test", ...env }), { jwt, box });
+  return buildApp(loadConfig({ NODE_ENV: "test", ...TMP(), ...env }), { jwt, box });
 }
 
 export async function seeded(env: Record<string, string> = {}): Promise<FastifyInstance> {

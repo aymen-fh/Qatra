@@ -14,14 +14,21 @@ import Audit from "./pages/Audit";
 import Models from "./pages/Models";
 import Pentest from "./pages/Pentest";
 import SecuritySettings from "./pages/SecuritySettings";
+import Events from "./pages/Events";
+import Evidence from "./pages/Evidence";
+import Reports from "./pages/Reports";
+import Actions from "./pages/Actions";
+import IpProfile from "./pages/IpProfile";
+import UserDetail from "./pages/UserDetail";
 
 // Same layout as the admin dashboard (Figma design), grouped for the security officer.
 const NAV: { group: string; items: [string, string, string][] }[] = [
-  { group: "المراقبة", items: [["/", "النظرة الأمنية", "shield"], ["/detections", "كشوفات الـ IDS", "pulse"], ["/cases", "القضايا والأدلة", "file"], ["/blocked", "عناوين IP المحجوبة", "ban"]] },
-  { group: "الهوية والأجهزة", items: [["/access", "الدخول والجلسات", "lock"], ["/users", "أمان المستخدمين", "users"], ["/devices", "ثقة الأجهزة", "cpu"]] },
-  { group: "الحوكمة", items: [["/audit", "سجل التدقيق", "clock"], ["/models", "نماذج الـ IDS", "spark"], ["/pentest", "اختبارات الاختراق", "bug"], ["/settings", "إعدادات الأمن", "settings"]] },
+  { group: "المراقبة", items: [["/", "النظرة الأمنية", "shield"], ["/detections", "كشوفات الـ IDS", "pulse"], ["/events", "الأحداث والسجلات", "server"], ["/actions", "الاستجابة للحوادث", "spark"], ["/blocked", "عناوين IP المحجوبة", "ban"]] },
+  { group: "التحقيق الجنائي", items: [["/cases", "القضايا الأمنية", "alert"], ["/evidence", "خزنة الأدلة", "lock"], ["/reports", "التقارير الجنائية", "file"]] },
+  { group: "الهوية والأجهزة", items: [["/access", "الدخول والجلسات", "logout"], ["/users", "أمان المستخدمين", "users"], ["/devices", "ثقة الأجهزة", "cpu"]] },
+  { group: "الحوكمة", items: [["/audit", "سجل التدقيق", "clock"], ["/models", "نماذج الـ IDS", "grid"], ["/pentest", "اختبارات الاختراق", "bug"], ["/settings", "إعدادات الأمن", "settings"]] },
 ];
-const TITLES = Object.fromEntries(NAV.flatMap((g) => g.items.map(([to, label]) => [to, label])));
+const TITLES: Record<string, string> = { ...Object.fromEntries(NAV.flatMap((g) => g.items.map(([to, label]) => [to, label]))), "/ip": "ملف العنوان" };
 type Ov = { open_cases: number; pending_devices: number; blocked_ips: number; detections_24h: number };
 const IDLE_MS = 15 * 60 * 1000; // shorter than the admin dashboard: this console can block IPs and read evidence
 
@@ -111,8 +118,14 @@ export default function App() {
             <Route path="/cases" element={<Cases />} />
             <Route path="/cases/:id" element={<CaseDetail />} />
             <Route path="/blocked" element={<BlockedIps />} />
+            <Route path="/events" element={<Events />} />
+            <Route path="/actions" element={<Actions />} />
+            <Route path="/evidence" element={<Evidence />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/ip/:ip" element={<IpProfile />} />
             <Route path="/access" element={<Access />} />
             <Route path="/users" element={<Users />} />
+            <Route path="/users/:id" element={<UserDetail />} />
             <Route path="/devices" element={<Devices />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/models" element={<Models />} />
